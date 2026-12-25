@@ -6,44 +6,24 @@ import hashlib
 import logging
 import time
 
-from homeassistant.components.mobile_app.util import get_notify_service, webhook_id_from_device_id
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event
 
-from .const import PANEL
+from .const import DOMAIN, PANEL
+from .faults import Faults
+from .push import RETRY, send
 
 _LOGGER = logging.getLogger(__name__)
 
 REPEAT = 60
-# Die Home-Assistant-App erlaubt 500 Mitteilungen am Tag. Eine Störung darf sie nicht aufbrauchen.
-FAULT_PAUSES = (60, 300, 900)  # danach immer die letzte
-CALM = 60  # so lange muss es wieder laufen, bis die Störung vorbei ist
-# Bricht die Verbindung immer wieder ab, kommt dafür nur eine Mitteilung
-UNSTABLE_WINDOW = 1800  # Ausfälle in dieser Zeit gehören zusammen
-UNSTABLE_CALM = 600
-UNSTABLE_LOST = 300  # so lange am Stück weg ist wieder eine eigene Mitteilung wert
-UNSTABLE = "Verbindung instabil: Sie bricht immer wieder ab. Du wirst nur zeitweise gewarnt, wenn dein Kind weint."
-RETRY = 10
-RETRIES = 5
-# Beim Start von Home Assistant und nach kurzen Aussetzern verbindet sich das Babyphone von selbst wieder
-OFFLINE_AFTER = 15
-SETTLE = 2  # beim Wiederkommen melden sich die Sensoren nacheinander
+# Kommt eine Mitteilung nicht durch, etwa ohne Internet, wird es weiter versucht
+NOISE_RETRIES = 12
+FAULT_RETRIES = 60
 
-FAULTS = {
-    "offline": "Keine Verbindung zum Babyphone. Du wirst gerade nicht gewarnt, wenn dein Kind weint.",
-    "mic": "Das Mikrofon liefert keinen Ton. Bitte Babyphone prüfen.",
-}
-
-
-@callback
-def notify_service(hass: HomeAssistant, phone: str) -> str | None:
-    """None, wenn das Handy keine Mitteilungen bekommen kann oder ein anderes denselben Namen hat."""
-    try:
-        webhook = webhook_id_from_device_id(hass, phone)
-        return get_notify_service(hass, webhook) if webhook else None
-    except KeyError:  # mobile_app ist noch nicht oder nicht mehr geladen
-        return None
+# Löscht gerade eine alte Störung vom Handy. Die neue muss warten, sonst verschwindet sie gleich mit.
+_clearing: dict[str, asyncio.Task] = {}
 
 
 class Alarm:
@@ -53,7 +33,7 @@ class Alarm:
         self,
         hass: HomeAssistant,
         entry_id: str,
-        name: str,
+        name: Callable[[], str],
         entities: dict[str, str],
         phone: str,
         noise: bool,
@@ -65,7 +45,10 @@ class Alarm:
         self._entities = entities
         self._phone = phone
         self._changed = asyncio.Event()
-        self._confirmed: set[str] = set()
+        self._confirmed = False  # "Verstanden" zum laufenden Geräusch
+        self._faults = Faults()
+        self._latest: dict[str, object] = {}  # die neueste Mitteilung je Art
+        self.failing = False  # die letzte Mitteilung kam nicht an
         self._stop: list[Callable[[], None]] = [
             async_track_state_change_event(
                 hass, [entities["noise"], entities["mic_fault"]], self._on_state
@@ -80,17 +63,31 @@ class Alarm:
     def close(self) -> None:
         for stop in self._stop:
             stop()
+        self._latest = {}
+        ir.async_delete_issue(self._hass, DOMAIN, f"push_failed_{self._entry_id}_{self._phone}")
+        if self._faults.open:
+            # Sonst bliebe die Störung auf dem Handy stehen. Besteht sie noch, meldet sie der nächste Alarm neu.
+            tag = self._button("FAULT")
+            _clearing[tag] = self._hass.async_create_background_task(
+                send(self._hass, self._phone, None, "clear_notification", {"tag": tag}), "babyphone clear"
+            )
 
     @callback
     def _on_state(self, _event: Event) -> None:
+        # Auch kurze Aussetzer zählen, während gerade eine Mitteilung unterwegs ist
+        self._faults.see(self._fault(), time.monotonic())
         self._wake()
 
     @callback
     def _on_action(self, event: Event) -> None:
-        for kind in ("NOISE", "FAULT"):
-            if event.data.get("action") == self._button(kind):
-                self._confirmed.add(kind)
-                self._wake()
+        pressed = event.data.get("action")
+        if pressed == self._button("NOISE"):
+            self._confirmed = True
+        elif pressed == self._button("FAULT"):
+            self._faults.confirm()
+        else:
+            return
+        self._wake()
 
     @callback
     def _wake(self) -> None:
@@ -132,76 +129,51 @@ class Alarm:
     async def _watch_noise(self) -> None:
         while True:
             await self._wait(self._loud)
-            self._confirmed.discard("NOISE")
+            self._confirmed = False
             while self._loud():
                 await asyncio.sleep(0.5)  # die Lautstärke kommt kurz nach dem Geräusch
                 message = f"Geräusch{self._level()}"
-                for _ in range(RETRIES):
+                for _ in range(NOISE_RETRIES):
                     # Auch wenn es schon wieder ruhig ist: Das Geräusch soll nicht untergehen
-                    if await self._notify("NOISE", self._name, message, listen=True):
+                    if await self._notify("NOISE", self._name(), message, listen=True):
                         break
                     await asyncio.sleep(RETRY)
-                await self._wait(lambda: "NOISE" in self._confirmed or not self._loud(), REPEAT)
-                if "NOISE" in self._confirmed:
+                await self._wait(lambda: self._confirmed or not self._loud(), REPEAT)
+                if self._confirmed:
                     await self._wait(lambda: not self._loud())
 
-    async def _broken(self) -> bool:
-        """Wartet kurz ab. True, wenn die Störung dann noch da ist."""
-        settle = OFFLINE_AFTER if self._fault() == "offline" else SETTLE
-        return not await self._wait(lambda: self._fault() is None, settle)
-
     async def _watch_fault(self) -> None:
-        outages: list[float] = []
-        while True:
-            await self._wait(lambda: self._fault() is not None)
-            if await self._broken():
-                await self._report_fault(outages)
-
-    async def _report_fault(self, outages: list[float]) -> None:
-        """Eine Störung vom ersten Ausfall, bis es länger wieder läuft."""
-        self._confirmed.discard("FAULT")
-        told = None
-        unstable = False
-        sent = 0
-        due = 0.0
-        running = True
+        message: tuple[str, bool] | None = None
+        tries = 0
+        if task := _clearing.pop(self._button("FAULT"), None):
+            await asyncio.wait([task])
         while True:
             now = time.monotonic()
-            if fault := self._fault():
-                if fault != told:
-                    # "Verstanden" gilt nicht für eine andere Störung
-                    self._confirmed.discard("FAULT")
-                    told, sent, due = fault, 0, now
-                if running and fault == "offline":
-                    outages[:] = [start for start in outages if now - start < UNSTABLE_WINDOW] + [now]
-                    if len(outages) > 1:
-                        if not unstable and "FAULT" not in self._confirmed:
-                            await self._notify("FAULT", f"{self._name} gestört", UNSTABLE)
-                        # Danach erst wieder, wenn es am Stück länger wegbleibt
-                        unstable, sent, due = True, 1, now + UNSTABLE_LOST
-                running = False
-                confirmed = "FAULT" in self._confirmed
-                if not confirmed and time.monotonic() >= due:
-                    await self._notify("FAULT", f"{self._name} gestört", FAULTS[fault])
-                    due = time.monotonic() + FAULT_PAUSES[min(sent, len(FAULT_PAUSES) - 1)]
-                    sent += 1
-                await self._wait(
-                    lambda: self._fault() != told or ("FAULT" in self._confirmed) != confirmed,
-                    None if confirmed else max(0, due - time.monotonic()),
-                )
-            else:
-                running = True
-                if not await self._wait(
-                    lambda: self._fault() is not None, UNSTABLE_CALM if unstable else CALM
-                ):
-                    break
-                await self._broken()
-        await self._notify("FAULT", self._name, "Das Babyphone läuft wieder.", quiet=True)
+            self._faults.see(self._fault(), now)
+            found = self._faults.next(now)
+            if isinstance(found, tuple):
+                message, tries = found, FAULT_RETRIES
+                continue
+            if message:
+                text, quiet = message
+                title = self._name() if quiet else f"{self._name()} gestört"
+                tries -= 1
+                if await self._notify("FAULT", title, text, quiet=quiet) or not tries:
+                    message = None
+                    continue  # inzwischen kann sich etwas geändert haben
+                found = min(found or RETRY, RETRY)
+            changed = self._changed
+            if self._fault() == self._faults.raw:
+                try:
+                    async with asyncio.timeout(found):
+                        await changed.wait()
+                except TimeoutError:
+                    pass
 
     async def _notify(
         self, kind: str, title: str, message: str, *, listen: bool = False, quiet: bool = False
     ) -> bool:
-        """False, wenn sicher nichts ankam. Fehler von Apple oder Google behält mobile_app für sich."""
+        """False, wenn die Mitteilung nicht ankam. Klappt es wieder, verschwindet der Hinweis in Home Assistant."""
         button = self._button(kind)
         page = f"/{PANEL}?hoeren={self._entry_id}" if listen else f"/{PANEL}"
         # url gilt fürs iPhone, clickAction, ttl und priority für Android
@@ -209,18 +181,50 @@ class Alarm:
         if quiet:
             data["push"] = {"interruption-level": "passive"}
         else:
-            data |= {"ttl": 0, "priority": "high"}
+            data["priority"] = "high"
             data["actions"] = [{"action": button, "title": "Verstanden"}]
         if listen:
+            data["ttl"] = 3600 * 1000  # älter hilft ein Geräusch nicht mehr
             data["actions"].insert(0, {"action": "URI", "title": "Mithören", "uri": page})
-        if (service := notify_service(self._hass, self._phone)) is None:
-            _LOGGER.error("Keine Mitteilung möglich: Das Handy ist nicht für Mitteilungen angemeldet")
-            return False
-        try:
-            await self._hass.services.async_call(
-                "notify", service, {"title": title, "message": message, "data": data}, blocking=True
-            )
-        except Exception:  # Kein Fehler darf die Überwachung beenden
-            _LOGGER.exception("Mitteilung nicht gesendet")
-            return False
-        return True
+        latest = self._latest[kind] = object()
+        tries = NOISE_RETRIES
+
+        def current() -> bool:
+            return self._latest.get(kind) is latest  # sonst überholt oder ausgeschaltet
+
+        def late(problem: str | None) -> bool:
+            nonlocal tries
+            if not current():
+                return False
+            self._report(problem)
+            tries -= 1
+            return problem is not None and tries > 0
+
+        problem = await send(self._hass, self._phone, title, message, data, current, late)
+        self._report(problem)
+        return problem is None
+
+    @callback
+    def _report(self, problem: str | None) -> None:
+        """Wer keine Alarme bekommt, soll es wenigstens in Home Assistant sehen."""
+        issue = f"push_failed_{self._entry_id}_{self._phone}"
+        if problem is None:
+            self.failing = False
+            ir.async_delete_issue(self._hass, DOMAIN, issue)
+            return
+        if not self.failing:
+            _LOGGER.warning("Mitteilung nicht gesendet: %s", problem)
+        self.failing = True
+        device = dr.async_get(self._hass).async_get(self._phone)
+        ir.async_create_issue(
+            self._hass,
+            DOMAIN,
+            issue,
+            is_fixable=False,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key="push_failed",
+            translation_placeholders={
+                "phone": (device.name_by_user or device.name or "?") if device else "?",
+                "problem": problem,
+            },
+        )

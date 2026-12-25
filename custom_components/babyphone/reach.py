@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from socket import SOCK_STREAM
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PORT, STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -22,10 +23,26 @@ TRIES = 3
 TIMEOUT = 4
 
 
+async def _first(hosts: list[str], port: int) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    """Nimmt die letzte Adresse, wenn keine davor geht."""
+    for host in hosts[:-1]:
+        try:
+            async with asyncio.timeout(TIMEOUT / len(hosts)):
+                return await asyncio.open_connection(host, port)
+        except OSError:
+            continue
+    return await asyncio.open_connection(hosts[-1], port)
+
+
 async def _answers(host: str, port: int) -> bool:
     try:
         async with asyncio.timeout(TIMEOUT):
-            _, writer = await asyncio.open_connection(host, port)
+            found = await asyncio.get_running_loop().getaddrinfo(host, port, type=SOCK_STREAM)
+    except OSError:  # auch TimeoutError. Ein Name, der sich nicht auflöst, sagt nichts über das Babyphone.
+        return True
+    try:
+        async with asyncio.timeout(TIMEOUT):
+            _, writer = await _first([address[0] for *_, address in found], port)
     except ConnectionRefusedError:  # Es ist da und startet gerade
         return True
     except OSError:  # auch TimeoutError

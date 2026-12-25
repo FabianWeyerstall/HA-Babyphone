@@ -54,6 +54,10 @@
     "no_push": {
       "title": "Baby monitor: phone gets no alarms",
       "description": "These phones get no alarms: {phones}. Allow notifications in the Home Assistant app. If two phones share a name, change the device name of one in the app. Then restart Home Assistant."
+    },
+    "push_failed": {
+      "title": "Baby monitor: notifications are not arriving",
+      "description": "The phone {phone} did not get the last notification. This message disappears as soon as one arrives again. Reason: {problem}"
     }
   },
   "entity": {
