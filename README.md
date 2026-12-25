@@ -8,7 +8,7 @@ Integration für ein selbst gebautes Babyphone mit ESP32, INMP441 und ESPHome. D
 
 ## Funktionen
 
-<img src="bilder/seite.png" alt="Seite Babyphone in Home Assistant mit Mithören, Empfindlichkeit und Verlauf" width="300" align="right">
+<img src="bilder/seite.png" alt="Seite Babyphone in Home Assistant: Alles ruhig, mit der Lautstärke der letzten zwei Minuten" width="300" align="right">
 
 - **Mithören** direkt in Home Assistant, im Browser oder in der Home-Assistant-App
 - **Alarm aufs Handy** bei einem Geräusch, dann jede Minute, solange es laut bleibt. „Verstanden“ beendet die Wiederholung.
@@ -141,7 +141,7 @@ Handys und Meldungen änderst du später dort über das Zahnrad.
 ## Gut zu wissen
 
 - **Fällt Home Assistant oder das Internet zu Hause aus, kommt keine Warnung.** Verlass dich deshalb nicht allein darauf.
-- Ist das Babyphone ausgesteckt oder ohne WLAN, steht es nach etwa 25 Sekunden als „Nicht erreichbar“ auf der Seite. Die Mitteilung kommt nach etwa 40 Sekunden.
+- Ist das Babyphone ausgesteckt oder ohne WLAN, steht es nach etwa 25 Sekunden als „Keine Verbindung“ auf der Seite. Die Mitteilung kommt nach etwa 40 Sekunden.
 - Stummschalter und Fokus am iPhone gelten auch für diese Alarme.
 - Das Babyphone öffnet den Ton nur, während jemand zuhört, und schließt ihn spätestens 90 Sekunden danach. Vom Babyphone bis zu Home Assistant ist er nicht verschlüsselt, der Schlüssel dafür schon.
 - Der Ton kommt etwa 2 Sekunden verzögert, damit kurze WLAN-Aussetzer nicht zu hören sind.
@@ -149,4 +149,4 @@ Handys und Meldungen änderst du später dort über das Zahnrad.
 
 ## Dank und Lizenz
 
-Alles steht unter der [MIT-Lizenz](LICENSE). Die Integration ist eigenständig entstanden. Die Firmware baut auf [esp32-babyfoon](https://github.com/aukeboskma/esp32-babyfoon) von aukeboskma auf, ebenfalls MIT ([Lizenztext](firmware/LICENSE.esp32-babyfoon.md)). Danke dafür!
+Alles steht unter der [MIT-Lizenz](LICENSE). Die Integration ist eigenständig entstanden. Die Firmware baut auf [esp32-babyfoon](https://github.com/aukeboskma/esp32-babyfoon) von aukeboskma auf, ebenfalls MIT ([Lizenztext](firmware/LICENSE.esp32-babyfoon.md)). Danke dafür! Die Schrift ist [Gabarito](https://github.com/naipefoundry/gabarito) unter der SIL Open Font License ([Lizenztext](custom_components/babyphone/www/fonts/OFL.txt)).
