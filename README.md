@@ -144,6 +144,7 @@ Handys und Meldungen änderst du später dort über das Zahnrad.
 - Ist das Babyphone ausgesteckt oder ohne WLAN, steht es nach etwa 25 Sekunden als „Nicht erreichbar“ auf der Seite. Die Mitteilung kommt nach etwa 40 Sekunden.
 - Stummschalter und Fokus am iPhone gelten auch für diese Alarme.
 - Das Babyphone öffnet den Ton nur, während jemand zuhört, und schließt ihn spätestens 90 Sekunden danach. Vom Babyphone bis zu Home Assistant ist er nicht verschlüsselt, der Schlüssel dafür schon.
+- Der Ton kommt etwa 2 Sekunden verzögert, damit kurze WLAN-Aussetzer nicht zu hören sind.
 - Mithören geht nur bei geöffneter Seite, unterwegs nur mit Zugriff auf dein Home Assistant, zum Beispiel über VPN.
 
 ## Dank und Lizenz

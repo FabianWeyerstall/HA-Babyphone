@@ -7,6 +7,7 @@
 
 #include <freertos/FreeRTOS.h>
 
+#include <esp_heap_caps.h>
 #include <esp_random.h>
 
 #include <algorithm>
@@ -282,12 +283,17 @@ int AudioStreamComponent::open_listener(Via via) {
     if (l.buffer != nullptr)
       continue;
     l.buffer = ring_buffer::RingBuffer::create(size);
+    if (l.buffer == nullptr)  // Speicher knapp: lieber mit weniger Vorrat zuhoeren als gar nicht
+      l.buffer = ring_buffer::RingBuffer::create(size / 2 & ~(size_t) 1);
     if (l.buffer == nullptr)
       return -1;
     l.via = via;
     if (via == Via::WIFI)
       this->wifi_listeners_++;
     this->listener_count_++;
+    ESP_LOGI(TAG, "Zuhoerer %u, freier Speicher %u, groesster Block %u", i,
+             (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     return i;
   }
   return -1;

@@ -151,15 +151,10 @@ void AudioServer::serve_(int sock) {
     send_all(sock, BUSY, sizeof(BUSY) - 1);
     return;
   }
-  const auto wav = audio_stream::wav_header(this->stream_->sample_rate());
-  bool ok = send_all(sock, audio_stream::WAV_RESPONSE, strlen(audio_stream::WAV_RESPONSE)) &&
-            send_all(sock, wav.data(), wav.size());
-  uint8_t chunk[1024];
-  while (ok && this->enabled_.load()) {
-    const size_t n = this->stream_->wait_listener(listener, chunk, sizeof(chunk), 200);
-    if (n > 0)
-      ok = send_all(sock, chunk, n);
-  }
+  audio_stream::send_wav(
+      this->stream_, listener, strstr(req, "format=adpcm") != nullptr,
+      [sock](const void *data, size_t len) { return send_all(sock, data, len); },
+      [this]() { return this->enabled_.load(); });
   this->stream_->close_listener(listener);
 }
 

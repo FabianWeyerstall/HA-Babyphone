@@ -1,7 +1,7 @@
 // Babyphone: Mithör-Seite (babyphone-panel) und Karte (babyphone-card)
 
 const RATE = 16000;
-const LEAD = 1; // Sekunden Vorrat gegen Aussetzer im WLAN, wächst nach jeder Lücke
+const LEAD = 1.5; // Sekunden Vorrat gegen Aussetzer im WLAN, wächst nach jeder Lücke
 const MAX_LEAD = 3;
 const SILENCE = 2500; // ms ohne Ton, ab dann ist es nicht mehr "Live"
 const RETRY = 8000; // ms ohne jede Nachricht, dann neu anmelden
