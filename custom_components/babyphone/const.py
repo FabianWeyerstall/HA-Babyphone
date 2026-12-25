@@ -1,0 +1,26 @@
+"""Feste Namen der Integration Babyphone."""
+
+DOMAIN = "babyphone"
+PANEL = "babyphone"
+
+CONF_DEVICE = "device_id"
+CONF_PHONES = "phones"
+CONF_NOISE = "noise"
+CONF_FAULT = "fault"
+
+# Namen der Entitäten aus firmware/packages. Darüber findet die Integration sie am ESPHome-Gerät.
+NAMES = {
+    "noise": "Geräusch",
+    "mic_fault": "Mikrofon ohne Ton",
+    "level": "Lautstärke",
+    "reported": "Geräusch gemeldet",
+    "reported_level": "Lautstärke des letzten Geräuschs",
+    "sensitivity": "Empfindlichkeit",
+    "threshold": "Alarmschwelle",
+    "gate": "Rauschen ausblenden",
+    "bluetooth": "Bluetooth-Verbindung",
+    "tune": "Ruhe einmessen",
+    "test": "Testgeräusch",
+    "wifi": "WLAN",
+    "wifi_saved": "Gespeicherte WLANs",
+}

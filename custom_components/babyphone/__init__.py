@@ -1,0 +1,139 @@
+"""Babyphone: Mithören, Alarme und Einstellungen für das Babyphone mit ESPHome."""
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.components import frontend, panel_custom, websocket_api
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers.event import async_track_entity_registry_updated_event
+from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
+
+from .alarm import Alarm
+from .audio import Audio
+from .const import CONF_DEVICE, CONF_FAULT, CONF_NOISE, CONF_PHONES, DOMAIN, PANEL
+from .device import action, entities
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+@dataclass
+class Babyphone:
+    """Was zu einem eingerichteten Babyphone läuft."""
+
+    audio: Audio
+    alarms: list[Alarm] = field(default_factory=list)
+
+
+type BabyphoneEntry = ConfigEntry[Babyphone]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Mithör-Seite und Karte. Beide stecken in derselben Datei."""
+    version = (await async_get_integration(hass, DOMAIN)).version
+    url = f"/{DOMAIN}_files/babyphone.js"
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(url, str(Path(__file__).parent / "www" / "babyphone.js"), True)]
+    )
+    hass.data[DOMAIN] = f"{url}?v={version}"
+    frontend.add_extra_js_url(hass, hass.data[DOMAIN])
+    websocket_api.async_register_command(hass, ws_list)
+    websocket_api.async_register_command(hass, ws_listen)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
+    device_id = entry.data[CONF_DEVICE]
+    found = entities(hass, device_id)
+    if "noise" not in found or "mic_fault" not in found:
+        raise ConfigEntryNotReady("Das Babyphone fehlt in der Integration ESPHome")
+    entry.runtime_data = Babyphone(Audio(hass, device_id))
+
+    if PANEL not in hass.data.get(frontend.DATA_PANELS, {}):
+        await panel_custom.async_register_panel(
+            hass,
+            frontend_url_path=PANEL,
+            webcomponent_name="babyphone-panel",
+            sidebar_title="Babyphone",
+            sidebar_icon="mdi:baby-face-outline",
+            module_url=hass.data[DOMAIN],
+        )
+
+    @callback
+    def start_alarms(_hass: HomeAssistant) -> None:
+        entry.runtime_data.alarms = [
+            Alarm(hass, found, phone, entry.options[CONF_NOISE], entry.options[CONF_FAULT])
+            for phone in entry.options[CONF_PHONES]
+        ]
+
+    entry.async_on_unload(async_at_started(hass, start_alarms))
+
+    @callback
+    def renamed(event: Event) -> None:
+        if event.data["action"] != "update" or "entity_id" in event.data["changes"]:
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    entry.async_on_unload(
+        async_track_entity_registry_updated_event(hass, list(found.values()), renamed)
+    )
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
+    entry.runtime_data.audio.close()
+    for alarm in entry.runtime_data.alarms:
+        alarm.close()
+    if not [e for e in hass.config_entries.async_loaded_entries(DOMAIN) if e is not entry]:
+        frontend.async_remove_panel(hass, PANEL)
+    return True
+
+
+@callback
+@websocket_api.websocket_command({vol.Required("type"): "babyphone/list"})
+def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Alle Babyphones mit ihren Entitäten, für Mithör-Seite und Karte."""
+    devices = dr.async_get(hass)
+    connection.send_result(
+        msg["id"],
+        [
+            {
+                "entry_id": entry.entry_id,
+                "name": (device.name_by_user or device.name)
+                if (device := devices.async_get(entry.data[CONF_DEVICE]))
+                else entry.title,
+                "entities": entities(hass, entry.data[CONF_DEVICE]),
+                "actions": {
+                    name: action(hass, entry.data[CONF_DEVICE], name)
+                    for name in ("wlan_hinzufuegen", "wlan_entfernen")
+                },
+            }
+            for entry in hass.config_entries.async_loaded_entries(DOMAIN)
+        ],
+    )
+
+
+@callback
+@websocket_api.websocket_command(
+    {vol.Required("type"): "babyphone/listen", vol.Required("entry_id"): str}
+)
+def ws_listen(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Live-Ton, geht über die angemeldete Verbindung von Home Assistant."""
+    entry = hass.config_entries.async_get_entry(msg["entry_id"])
+    if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Babyphone nicht gefunden")
+        return
+
+    @callback
+    def send(message: dict) -> None:
+        connection.send_message(websocket_api.event_message(msg["id"], message))
+
+    connection.send_result(msg["id"])
+    connection.subscriptions[msg["id"]] = entry.runtime_data.audio.listen(send)

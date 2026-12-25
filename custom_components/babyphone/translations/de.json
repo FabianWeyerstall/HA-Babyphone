@@ -1,0 +1,47 @@
+{
+  "title": "Babyphone",
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Babyphone einrichten",
+        "description": "Alles lässt sich später ändern.",
+        "data": {
+          "device_id": "Babyphone",
+          "phones": "Handys",
+          "noise": "Bei Geräuschen melden",
+          "fault": "Bei Störungen warnen"
+        },
+        "data_description": {
+          "phones": "Handys mit der Home-Assistant-App. Jedes ausgewählte bekommt Mitteilungen.",
+          "noise": "Sofort und dann jede Minute, solange es laut bleibt. Mit „Verstanden“ hört es auf.",
+          "fault": "Wenn das Babyphone nicht erreichbar ist oder das Mikrofon keinen Ton liefert."
+        }
+      },
+      "esphome": {
+        "title": "Zuerst in ESPHome hinzufügen",
+        "description": "Füge das Babyphone unter Geräte & Dienste zuerst mit ESPHome hinzu. Mach danach hier weiter."
+      }
+    },
+    "abort": {
+      "already_configured": "Dieses Babyphone ist schon eingerichtet.",
+      "no_babyphone": "Kein Babyphone gefunden. Füge es zuerst mit ESPHome hinzu."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "phones": "Handys",
+          "noise": "Bei Geräuschen melden",
+          "fault": "Bei Störungen warnen"
+        },
+        "data_description": {
+          "phones": "Handys mit der Home-Assistant-App. Jedes ausgewählte bekommt Mitteilungen.",
+          "noise": "Sofort und dann jede Minute, solange es laut bleibt. Mit „Verstanden“ hört es auf.",
+          "fault": "Wenn das Babyphone nicht erreichbar ist oder das Mikrofon keinen Ton liefert."
+        }
+      }
+    }
+  }
+}
