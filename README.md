@@ -54,6 +54,29 @@ Die Belegung ist bei beiden Boards gleich, aber die Pins sitzen an anderen Stell
 | --- | --- |
 | <img src="bilder/verkabelung-c3.png" alt="Verkabelung ESP32-C3 Super Mini mit INMP441" width="400"> | <img src="bilder/verkabelung-s3.png" alt="Verkabelung ESP32-S3 Super Mini mit INMP441" width="400"> |
 
+### Gehäuse
+
+| Geschlossen | Offen |
+| --- | --- |
+| <img src="bilder/gehaeuse.png" alt="Geschlossenes Gehäuse mit Schalllöchern im Deckel" width="400"> | <img src="bilder/gehaeuse-offen.png" alt="Deckel, zwei Klammern und Unterteil einzeln" width="340"> |
+
+Das Gehäuse kommt aus dem 3D-Drucker. Du brauchst ein Unterteil, einen Deckel und **zwei** Klammern. Es gibt zwei Unterteile, Deckel und Klammern passen zu beiden:
+
+| Unterteil | Höhe | Wofür |
+| --- | --- | --- |
+| [flach](gehaeuse/unterteil-flach.stl) | 14 mm | Kabel direkt angelötet |
+| [für Stiftleisten](gehaeuse/unterteil-stiftleisten.stl) | 20,5 mm | Board mit angelöteten Stiftleisten |
+
+Die flache Fassung gibt es fertig angeordnet mit allen Teilen als [3MF](gehaeuse/gehaeuse-flach-komplett.3mf). Die Grundfläche ist 50 × 34 mm, die Druckeinstellungen stehen schon in der 3MF:
+
+| Teil | Stück | Wände | Füllung |
+| --- | --- | --- | --- |
+| Unterteil | 1 | 3 | 20 % |
+| [Deckel](gehaeuse/deckel.stl) | 1 | 4 | 40 % |
+| [Klammer](gehaeuse/klammer.stl) | 2 | 4 | 100 % |
+
+Die Schichthöhe ist 0,2 mm. Der Deckel wird mit der Außenseite nach unten gedruckt. Das Mikrofon sitzt unter den Schalllöchern.
+
 ### Firmware
 
 Du brauchst den [ESPHome Device Builder](https://esphome.io/guides/getting_started_hassio) ab 2026.12, zum Beispiel als Add-on in Home Assistant.
