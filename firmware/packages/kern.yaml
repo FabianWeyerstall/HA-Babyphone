@@ -9,7 +9,7 @@
 substitutions:
   name: babyphone
   friendly_name: Babyphone
-  versie: "4.2.0"
+  versie: "4.3.0"
 
 esphome:
   name: ${name}
@@ -36,7 +36,9 @@ ota:
       key: ${api_schluessel}
 
 wifi:
-  power_save_mode: light
+  power_save_mode: light         # Pflicht
+  # Sonst sucht es in der ersten Viertelstunde nach jedem Verbinden alle 5 Minuten einen besseren Router. Der Ton stockt dabei.
+  post_connect_roaming: false
   reboot_timeout: 15min          # hängt das WLAN, hilft ein Neustart.
 
 # WLAN per USB-Kabel auf https://web.esphome.io eintragen

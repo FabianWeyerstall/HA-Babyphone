@@ -15,6 +15,7 @@
 #include "esphome/core/component.h"
 #include "esphome/core/hal.h"
 
+#include "adpcm.h"
 #include "sound_detector.h"
 #include "test_sound.h"
 
@@ -22,6 +23,7 @@
 #include <cmath>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <vector>
 
 namespace esphome::audio_stream {
@@ -46,6 +48,7 @@ enum class Via : uint8_t { WIFI, BLUETOOTH };
 struct Listener {
   std::shared_ptr<ring_buffer::RingBuffer> buffer;  // leer: Platz frei
   Via via{Via::WIFI};
+  bool adpcm{false};  // bekommt fertige Bloecke (adpcm.h) statt Abtastwerten
 };
 
 class AudioStreamComponent : public Component {
@@ -94,17 +97,17 @@ class AudioStreamComponent : public Component {
   bool take_sound(uint32_t &last_id, float &db);
 
   /// Mithoeren (16 bit mono). -1, wenn alle Plaetze belegt sind. Ist jemand zu langsam, faellt das Aelteste weg.
-  int open_listener(Via via);
+  /// Verdichtet passt in denselben Speicher viermal so viel Vorrat. Dann nur in ganzen Bloecken lesen.
+  int open_listener(Via via, bool adpcm = false);
+  /// Reicht der Speicher fuer noch eine Verbindung? Ganz ohne Reserve stuerzt das Babyphone ab.
+  static bool has_memory(size_t extra = 0);
   void close_listener(int handle);
   /// Liest genau `len` Bytes oder nichts
   bool read_listener(int handle, uint8_t *out, size_t len);
   /// Liest bis zu `len` Bytes und wartet darauf. Nicht in der Hauptschleife benutzen.
   size_t wait_listener(int handle, uint8_t *out, size_t len, uint32_t wait_ms);
   /// Zuhoerer bekommen Stille, solange jemand hineinspricht und kurz danach
-  void set_muted(bool on, uint32_t tail_ms = 0) {
-    this->mute_until_ = millis() + tail_ms;
-    this->muted_ = on;
-  }
+  void set_muted(bool on, uint32_t tail_ms = 0);
 
   void request_threshold(float db) { this->requested_threshold_ = db; }
   void request_gate(bool on) { this->requested_gate_ = on ? 1 : 0; }
@@ -118,7 +121,7 @@ class AudioStreamComponent : public Component {
   /// Fuer Home Assistant: Das Mikrofon liefert nichts mehr
   bool has_mic_fault() const { return this->mic_state()[0] != 'o'; }
   /// Haengt das Mikrofon mitten im Geraeusch, bliebe es sonst fuer immer laut
-  bool is_sound_active() const { return this->sound_active_.load() && !this->has_mic_fault(); }
+  bool is_sound_active() const;
 
   /// Testgeräusch statt Mikrofon: so viele Geräusche nacheinander. Während eines Tests ohne Wirkung.
   void play_test(uint8_t cries) { this->test_requested_ = cries; }
@@ -129,11 +132,11 @@ class AudioStreamComponent : public Component {
   float get_gate_threshold() const { return this->gate_threshold_db_; }
 
  protected:
-  void apply_gate_(const std::vector<uint8_t> &in, std::vector<uint8_t> &out);
-  void apply_high_pass_(const std::vector<uint8_t> &in, std::vector<uint8_t> &out);
+  void apply_gate_(std::span<const uint8_t> in, std::vector<uint8_t> &out);
+  void apply_high_pass_(std::span<const uint8_t> in, std::vector<uint8_t> &out);
   void setup_high_pass_();
-  void detect_sound_(const std::vector<uint8_t> &data);
-  void watch_mic_(const std::vector<uint8_t> &data);
+  void detect_sound_(std::span<const uint8_t> data);
+  void watch_mic_(std::span<const uint8_t> data);
   bool fill_test_(size_t bytes);
   std::atomic<uint32_t> mic_data_ms_{0};   // zuletzt Daten bekommen
   std::atomic<uint32_t> mic_alive_ms_{0};  // zuletzt echtes Rauschen oder Ton
@@ -157,9 +160,16 @@ class AudioStreamComponent : public Component {
   std::atomic<bool> gate_enabled_{false};
   std::atomic<float> gate_threshold_db_{-40.0f};
   uint32_t gate_hold_ms_{2500};
-  uint32_t gate_open_until_{0};
+  uint32_t gate_loud_at_{0};
+  bool gate_open_{false};
   float gate_gain_{1.0f};
   std::vector<uint8_t> gated_;
+
+  // Verdichten, einmal fuer alle, die es wollen. Nur im Mikrofon-Callback benutzt.
+  void send_adpcm_(std::span<const uint8_t> data, std::shared_ptr<ring_buffer::RingBuffer> *targets);
+  Adpcm adpcm_;
+  std::array<int16_t, ADPCM_SAMPLES> adpcm_in_;
+  size_t adpcm_have_{0};
 
   std::atomic<float> sound_threshold_db_{60.0f};
   float level_offset_db_{0.0f};
@@ -170,6 +180,7 @@ class AudioStreamComponent : public Component {
   std::atomic<uint8_t> test_requested_{0};  // kommt aus der Hauptschleife
   TestSound test_;                          // nur im Mikrofon-Callback benutzt
   std::vector<uint8_t> test_buffer_;
+  std::atomic<bool> testing_{false};        // Test samt Nachlauf
   SoundEvent events_[MAX_SOUND_EVENTS];
   uint32_t last_event_id_{0};
   std::mutex events_mutex_;
@@ -193,7 +204,12 @@ class AudioStreamComponent : public Component {
   std::atomic<bool> tune_requested_{false};
 
   std::atomic<bool> muted_{false};
-  std::atomic<uint32_t> mute_until_{0};
+  std::atomic<uint32_t> mute_from_{0};
+  std::atomic<uint32_t> mute_tail_ms_{0};  // 0: nicht mehr stumm
+  bool is_muted_(uint32_t now);
+
+  uint32_t memory_checked_{0};
+  size_t least_memory_{SIZE_MAX};
 };
 
 }  // namespace esphome::audio_stream

@@ -2,6 +2,7 @@
 // Künstliches Weinen zum Testen ohne Mikrofon. Bewusst ohne ESPHome-Abhängigkeiten,
 // das simulierte Babyphone benutzt es ebenfalls.
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 
@@ -41,7 +42,11 @@ class CrySound {
   static uint32_t step_(uint32_t deci_hz, uint32_t sample_rate) {
     return (uint32_t) (((uint64_t) deci_hz << 32) / (10ULL * sample_rate));
   }
-  static int32_t sine_(uint32_t phase) { return SINE_TABLE[phase >> 24]; }
+  /// Zwischen den Tabellenwerten gerade verbunden. Ohne das springt der Ton in kleinen Stufen und klingt kratzig.
+  static int32_t sine_(uint32_t phase) {
+    const int32_t a = SINE_TABLE[phase >> 24], b = SINE_TABLE[((phase >> 24) + 1) & 255];
+    return a + ((b - a) * (int32_t) (phase >> 9 & 0x7FFF) >> 15);
+  }
 
   uint32_t tone_, vibrato_, swell_;
 };
@@ -84,8 +89,12 @@ class TestSound {
     this->noise_ = this->noise_ * 1664525u + 1013904223u;
     int32_t v = this->levels_ ? (int32_t) ((this->noise_ >> 16) * 3 >> 16) - 1
                               : (int32_t) ((this->noise_ >> 16) * 25 >> 16) - 12;
-    if (in_cycle < this->loud_)
-      v += this->cry_.at(in_cycle, this->levels_ ? LEVEL_PEAKS[index % LEVEL_PEAKS.size()] : CrySound::NORMAL_PEAK);
+    if (in_cycle < this->loud_) {
+      // Weich ein- und ausblenden (16 ms bei 16 kHz), sonst knackt es am Anfang und am Ende
+      const uint32_t fade = std::min<uint32_t>({in_cycle, this->loud_ - 1 - in_cycle, 256u});
+      const uint32_t peak = this->levels_ ? LEVEL_PEAKS[index % LEVEL_PEAKS.size()] : CrySound::NORMAL_PEAK;
+      v += this->cry_.at(in_cycle, peak * fade >> 8);
+    }
     return (int16_t) v;
   }
 

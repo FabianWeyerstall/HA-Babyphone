@@ -71,4 +71,16 @@ inline std::array<uint8_t, ADPCM_BLOCK> adpcm_block(Adpcm &state, const int16_t 
   return out;
 }
 
+/// Gegenstueck zu adpcm_block, `out` fasst ADPCM_SAMPLES Werte
+inline void adpcm_unpack(const uint8_t *block, int16_t *out) {
+  Adpcm state;
+  state.value = (int16_t) (block[0] | block[1] << 8);
+  state.index = std::min<int32_t>(block[2], 88);
+  *out++ = (int16_t) state.value;
+  for (size_t i = 4; i < ADPCM_BLOCK; i++) {
+    *out++ = state.decode(block[i] & 0x0F);
+    *out++ = state.decode(block[i] >> 4);
+  }
+}
+
 }  // namespace esphome::audio_stream

@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace esphome::audio_stream {
 
@@ -28,44 +29,56 @@ void AudioStreamComponent::setup() {
   // Microfoondata naar de buffer van elke verbonden luisteraar kopieren.
   // RingBuffer::write overschrijft de oudste data als hij vol is: bij een
   // trage verbinding hoor je dus het nu, niet een steeds grotere vertraging.
-  this->mic_source_->add_data_callback([this](const std::vector<uint8_t> &data) {
-    this->watch_mic_(data);
+  // Hier moeglichst keinen Speicher anfordern: Ist gerade keiner frei, stuerzt das Babyphone ab.
+  // Der Platz fuer ein Stueck Ton wird deshalb gleich hier belegt.
+  for (auto *buffer : {&this->filtered_, &this->gated_, &this->test_buffer_})
+    buffer->reserve(2048);
+  this->mic_source_->add_data_callback([this](const microphone::AudioCapture &capture) {
+    this->watch_mic_(capture.data);
     // Ein Testgeräusch ersetzt das Mikrofon ganz am Anfang und durchläuft so den echten Weg
-    const std::vector<uint8_t> *src = this->fill_test_(data.size()) ? &this->test_buffer_ : &data;
+    std::span<const uint8_t> src = capture.data;
+    if (this->fill_test_(src.size()))
+      src = this->test_buffer_;
     if (this->high_pass_hz_ > 0.0f) {
-      this->apply_high_pass_(*src, this->filtered_);
-      src = &this->filtered_;
+      this->apply_high_pass_(src, this->filtered_);
+      src = this->filtered_;
     }
-    this->detect_sound_(*src);
+    this->detect_sound_(src);
 
-    std::shared_ptr<ring_buffer::RingBuffer> targets[MAX_LISTENERS];
-    bool any = false;
+    std::shared_ptr<ring_buffer::RingBuffer> targets[MAX_LISTENERS], packed[MAX_LISTENERS];
+    bool any = false, any_packed = false;
     {
       std::lock_guard<std::mutex> lock(this->listeners_mutex_);
       for (uint8_t i = 0; i < MAX_LISTENERS; i++) {
-        targets[i] = this->listeners_[i].buffer;
-        any = any || (targets[i] != nullptr);
+        const auto &l = this->listeners_[i];
+        (l.adpcm ? packed : targets)[i] = l.buffer;
+        any |= l.buffer != nullptr;
+        any_packed |= l.adpcm && l.buffer != nullptr;
       }
     }
     if (!any)
       return;  // niemand luistert: geen werk doen
 
-    const std::vector<uint8_t> *send = src;
     const uint32_t now_ms = millis();
-    if (this->muted_.load() || (int32_t) (this->mute_until_.load() - now_ms) > 0) {
+    if (this->is_muted_(now_ms)) {
       // Beim Hineinsprechen Stille schicken, sonst hoert man sich selbst
-      this->gated_.assign(src->size(), 0);
+      this->gated_.assign(src.size(), 0);
       this->gate_gain_ = 0.0f;
-      send = &this->gated_;
+      src = this->gated_;
     } else if (this->gate_enabled_.load()) {
-      this->apply_gate_(*src, this->gated_);
-      send = &this->gated_;
+      this->apply_gate_(src, this->gated_);
+      src = this->gated_;
     } else {
       this->gate_gain_ = 1.0f;
     }
     for (auto &rb : targets) {
       if (rb != nullptr)
-        rb->write(send->data(), send->size());
+        rb->write(src.data(), src.size());
+    }
+    if (any_packed) {
+      this->send_adpcm_(src, packed);
+    } else {
+      this->adpcm_have_ = 0;
     }
   });
 
@@ -96,7 +109,7 @@ void AudioStreamComponent::setup_high_pass_() {
   }
 }
 
-void AudioStreamComponent::apply_high_pass_(const std::vector<uint8_t> &in, std::vector<uint8_t> &out) {
+void AudioStreamComponent::apply_high_pass_(std::span<const uint8_t> in, std::vector<uint8_t> &out) {
   const size_t n = in.size() / 2;
   out.resize(n * 2);
   const int16_t *src = reinterpret_cast<const int16_t *>(in.data());
@@ -121,7 +134,7 @@ void AudioStreamComponent::apply_high_pass_(const std::vector<uint8_t> &in, std:
 // Ruisonderdrukking: is het stukje geluid zachter dan de grens (en al even
 // stil), dan fade de stream naar stilte. Boven de grens direct weer open.
 // Er blijft altijd data komen, dus de app ziet geen "verbinding kwijt".
-void AudioStreamComponent::apply_gate_(const std::vector<uint8_t> &in, std::vector<uint8_t> &out) {
+void AudioStreamComponent::apply_gate_(std::span<const uint8_t> in, std::vector<uint8_t> &out) {
   const size_t n = in.size() / 2;
   out.resize(n * 2);
   const int16_t *src = reinterpret_cast<const int16_t *>(in.data());
@@ -134,9 +147,13 @@ void AudioStreamComponent::apply_gate_(const std::vector<uint8_t> &in, std::vect
   float db = 20.0f * std::log10(std::max(rms, 1.0) / 32768.0);
 
   const uint32_t now = millis();
-  if (db > this->gate_threshold_db_.load())
-    this->gate_open_until_ = now + this->gate_hold_ms_;
-  const float target = ((int32_t) (this->gate_open_until_ - now) > 0) ? 1.0f : 0.0f;
+  if (db > this->gate_threshold_db_.load()) {
+    this->gate_loud_at_ = now;
+    this->gate_open_ = true;
+  } else if (now - this->gate_loud_at_ >= this->gate_hold_ms_) {
+    this->gate_open_ = false;
+  }
+  const float target = this->gate_open_ ? 1.0f : 0.0f;
 
   const float up = 1.0f / (this->sample_rate_ * 0.01f);    // 10 ms open
   const float down = 1.0f / (this->sample_rate_ * 0.4f);   // 400 ms dicht
@@ -153,7 +170,7 @@ void AudioStreamComponent::apply_gate_(const std::vector<uint8_t> &in, std::vect
 
 // Ein echtes Mikrofon rauscht immer. Bleiben alle Werte gleich, ist die Leitung ab oder das Mikrofon tot.
 // Ohne diese Pruefung saehe das in der App wie ein ruhiges Zimmer aus.
-void AudioStreamComponent::watch_mic_(const std::vector<uint8_t> &data) {
+void AudioStreamComponent::watch_mic_(std::span<const uint8_t> data) {
   const uint32_t now = millis();
   this->mic_data_ms_ = now;
   const auto *samples = reinterpret_cast<const int16_t *>(data.data());
@@ -163,6 +180,34 @@ void AudioStreamComponent::watch_mic_(const std::vector<uint8_t> &data) {
       return;
     }
   }
+}
+
+void AudioStreamComponent::set_muted(bool on, uint32_t tail_ms) {
+  this->mute_from_ = millis();
+  this->mute_tail_ms_ = tail_ms;
+  this->muted_ = on;
+}
+
+/// Beginn und Dauer statt eines Endzeitpunkts: Ein Endzeitpunkt 0 laege nach 25 Tagen Laufzeit in der Zukunft
+bool AudioStreamComponent::is_muted_(uint32_t now) {
+  uint32_t tail = this->mute_tail_ms_.load();
+  if (this->muted_.load())
+    return true;
+  if (tail == 0)
+    return false;
+  const uint32_t passed = now - this->mute_from_.load();
+  if (passed < tail || passed > UINT32_MAX - 1000)  // `now` kann eine Spur aelter sein
+    return true;
+  this->mute_tail_ms_.compare_exchange_strong(tail, 0);
+  return false;
+}
+
+bool AudioStreamComponent::is_sound_active() const {
+  if (!this->sound_active_.load())
+    return false;
+  const char *mic = this->mic_state();
+  // Das Testgeraeusch ersetzt das Mikrofon, dann ist egal, ob von dort etwas kommt
+  return strcmp(mic, "ok") == 0 || (this->testing_.load() && strcmp(mic, "silent") == 0);
 }
 
 const char *AudioStreamComponent::mic_state() const {
@@ -184,6 +229,7 @@ bool AudioStreamComponent::fill_test_(size_t bytes) {
       this->test_.start(cries, this->sample_rate_);
     }
   }
+  this->testing_ = this->test_.running() || this->test_.settling();
   if (!this->test_.running()) {
     if (this->test_.settling())
       this->test_.skip(bytes / 2);
@@ -196,7 +242,7 @@ bool AudioStreamComponent::fill_test_(size_t bytes) {
   return true;
 }
 
-void AudioStreamComponent::detect_sound_(const std::vector<uint8_t> &data) {
+void AudioStreamComponent::detect_sound_(std::span<const uint8_t> data) {
   const auto *samples = reinterpret_cast<const int16_t *>(data.data());
   const bool event = this->detector_.process(samples, data.size() / 2, this->sound_threshold_db_.load());
   this->level_db_ = this->detector_.level_db();
@@ -226,6 +272,19 @@ void AudioStreamComponent::loop() {
 
   if (this->tune_requested_.exchange(false) && this->tune_trigger_ != nullptr)
     this->tune_trigger_->trigger();
+
+  // Wie knapp war es seit dem Start? Nur melden, wenn es knapper wurde als je zuvor.
+  const uint32_t now = millis();
+  if (now - this->memory_checked_ >= 60 * 1000) {
+    this->memory_checked_ = now;
+    const size_t least = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+    if (least + 1024 <= this->least_memory_) {
+      this->least_memory_ = least;
+      ESP_LOGI(TAG, "Kleinster freier Speicher seit dem Start: %u, jetzt %u, groesster Block %u", (unsigned) least,
+               (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+               (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+    }
+  }
 
   int n = this->listener_count_.load();
   if (n != this->last_published_) {
@@ -272,31 +331,64 @@ bool AudioStreamComponent::take_sound(uint32_t &last_id, float &db) {
 // ---------------------------------------------------------------------
 //  Zuhoerer
 // ---------------------------------------------------------------------
-int AudioStreamComponent::open_listener(Via via) {
+static constexpr size_t MEMORY_RESERVE = 16 * 1024;      // stockt der Funk, braucht jede Verbindung bis zu 5,7 KB
+static constexpr size_t PACKED_BUFFER = 40 * ADPCM_BLOCK;  // 1,3 s
+
+bool AudioStreamComponent::has_memory(size_t extra) {
+  return heap_caps_get_free_size(MALLOC_CAP_INTERNAL) >= MEMORY_RESERVE + extra;
+}
+
+int AudioStreamComponent::open_listener(Via via, bool adpcm) {
   // 16 bit mono = 2 bytes per sample
-  const size_t size = (size_t) this->sample_rate_ * 2 * this->buffer_ms_ / 1000 & ~(size_t) 1;
+  size_t size = adpcm ? PACKED_BUFFER : (size_t) this->sample_rate_ * 2 * this->buffer_ms_ / 1000 & ~(size_t) 1;
   std::lock_guard<std::mutex> lock(this->listeners_mutex_);
   if (!this->active_ || this->listener_count_.load() >= this->max_clients_)
     return -1;
+  if (!has_memory(size)) {
+    ESP_LOGW(TAG, "Zu wenig Speicher fuer einen weiteren Zuhoerer (%u frei)",
+             (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+    return -1;
+  }
   for (uint8_t i = 0; i < MAX_LISTENERS; i++) {
     auto &l = this->listeners_[i];
     if (l.buffer != nullptr)
       continue;
     l.buffer = ring_buffer::RingBuffer::create(size);
-    if (l.buffer == nullptr)  // Speicher knapp: lieber mit weniger Vorrat zuhoeren als gar nicht
-      l.buffer = ring_buffer::RingBuffer::create(size / 2 & ~(size_t) 1);
+    if (l.buffer == nullptr)  // kein so grosses Stueck am Block frei: lieber weniger Vorrat als gar nicht
+      l.buffer = ring_buffer::RingBuffer::create(size / 2);
     if (l.buffer == nullptr)
       return -1;
     l.via = via;
+    l.adpcm = adpcm;
     if (via == Via::WIFI)
       this->wifi_listeners_++;
     this->listener_count_++;
-    ESP_LOGI(TAG, "Zuhoerer %u, freier Speicher %u, groesster Block %u", i,
+    ESP_LOGI(TAG, "Zuhoerer %u%s, freier Speicher %u, groesster Block %u", i, adpcm ? " (verdichtet)" : "",
              (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     return i;
   }
   return -1;
+}
+
+void AudioStreamComponent::send_adpcm_(std::span<const uint8_t> data, std::shared_ptr<ring_buffer::RingBuffer> *targets) {
+  const auto *samples = reinterpret_cast<const int16_t *>(data.data());
+  for (size_t left = data.size() / 2; left > 0;) {
+    const size_t n = std::min(left, ADPCM_SAMPLES - this->adpcm_have_);
+    std::copy_n(samples, n, this->adpcm_in_.begin() + this->adpcm_have_);
+    samples += n;
+    left -= n;
+    this->adpcm_have_ += n;
+    if (this->adpcm_have_ < ADPCM_SAMPLES)
+      return;
+    this->adpcm_have_ = 0;
+    // Immer ganze Bloecke, und der Vorrat ist ein Vielfaches davon: So faellt bei Stau auch nur Ganzes weg
+    const auto block = adpcm_block(this->adpcm_, this->adpcm_in_.data());
+    for (uint8_t i = 0; i < MAX_LISTENERS; i++) {
+      if (targets[i] != nullptr)
+        targets[i]->write(block.data(), block.size());
+    }
+  }
 }
 
 void AudioStreamComponent::close_listener(int handle) {
