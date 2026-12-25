@@ -18,6 +18,7 @@ _LOGGER = logging.getLogger(__name__)
 RATE = 16000
 CHUNK = RATE * 2 // 10  # 100 ms, 16 bit mono
 WAV_HEADER = 44
+MEASURE = 10  # So viele Sekunden lang wird gezählt, wie viel vom Ton ankommt
 RENEW = 45  # Das Babyphone schließt den Ton 90 s nach der letzten Anfrage
 
 
@@ -109,9 +110,19 @@ class Audio:
                 raise Problem("Das Babyphone hat den Ton abgelehnt.")
             await response.content.readexactly(WAV_HEADER)
             renew = self._hass.async_create_background_task(self._renew(), "babyphone audio renew")
+            clock = self._hass.loop.time
+            start, received = clock(), 0
             try:
                 while True:
                     chunk = await response.content.readexactly(CHUNK)
                     self._send({"pcm": b64encode(chunk).decode()})
+                    received += len(chunk)
+                    if (elapsed := clock() - start) >= MEASURE:
+                        # Ist das WLAN zu langsam, verwirft das Babyphone Ton
+                        rate = min(100, round(100 * received / (elapsed * RATE * 2)))
+                        self._send({"rate": rate})
+                        if rate < 95:
+                            _LOGGER.warning("Vom Babyphone kommen nur %s %% des Tons an", rate)
+                        start, received = clock(), 0
             finally:
                 renew.cancel()

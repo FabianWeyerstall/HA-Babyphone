@@ -1,7 +1,8 @@
 // Babyphone: Mithör-Seite (babyphone-panel) und Karte (babyphone-card)
 
 const RATE = 16000;
-const LEAD = 0.3; // Sekunden Vorrat gegen Aussetzer im WLAN
+const LEAD = 1; // Sekunden Vorrat gegen Aussetzer im WLAN, wächst nach jeder Lücke
+const MAX_LEAD = 3;
 const SILENCE = 2500; // ms ohne Ton, ab dann ist es nicht mehr "Live"
 const RETRY = 8000; // ms ohne jede Nachricht, dann neu anmelden
 const GAIN_KEY = "babyphone-gain";
@@ -34,6 +35,8 @@ class Player extends EventTarget {
     this._amp.connect(limiter).connect(ctx.destination);
     this.setGain(this.gain);
     this._next = 0;
+    this._lead = LEAD;
+    this._rate = 100;
     // Ohne Tippen spielt der Browser nichts ab, etwa wenn die Seite über eine Mitteilung aufging
     ctx.onstatechange = () => this._ctx === ctx && this._data && this._set(this._playing());
     ctx.resume();
@@ -107,14 +110,23 @@ class Player extends EventTarget {
   }
 
   _playing() {
-    return this.blocked ? "Zum Hören tippen" : "Live";
+    if (this.blocked) return "Zum Hören tippen";
+    if (this._rate < 95) return `Live, aber nur ${this._rate} % des Tons kommen an. Das WLAN am Babyphone ist zu langsam.`;
+    return "Live";
   }
 
-  _receive({ pcm, problem, ended }) {
+  _receive({ pcm, problem, ended, rate }) {
     this._heard = Date.now() - (ended ? RETRY - 1000 : 0); // neu geladen: gleich wieder anmelden
     if (problem) {
       this._data = false;
+      this._rate = 100;
+      this._next = 0; // Neuanfang, keine Lücke im WLAN
       this._set(problem);
+      return;
+    }
+    if (rate !== undefined) {
+      this._rate = rate;
+      if (this._data) this._set(this._playing());
       return;
     }
     this._data = true;
@@ -127,8 +139,11 @@ class Player extends EventTarget {
     for (let i = 0; i < samples.length; i++) out[i] = samples[i] / 32768;
     const now = this._ctx.currentTime;
     // Nach einer Lücke Vorrat neu aufbauen; ist zu viel aufgelaufen, dieses Stück auslassen
-    if (this._next < now) this._next = now + LEAD;
-    if (this._next > now + 1) return;
+    if (this._next < now) {
+      if (this._next) this._lead = Math.min(this._lead * 1.5, MAX_LEAD);
+      this._next = now + this._lead;
+    }
+    if (this._next > now + this._lead + 1.5) return;
     const source = this._ctx.createBufferSource();
     source.buffer = buffer;
     source.connect(this._amp);
