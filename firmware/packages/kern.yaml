@@ -9,7 +9,7 @@
 substitutions:
   name: babyphone
   friendly_name: Babyphone
-  versie: "4.1.0"
+  versie: "4.2.0"
 
 esphome:
   name: ${name}
@@ -38,6 +38,12 @@ ota:
 wifi:
   power_save_mode: light
   reboot_timeout: 15min          # hängt das WLAN, hilft ein Neustart.
+
+# Bei schwachem Empfang bestätigt die Gegenseite den Ton erst nach 0,4 s und mehr. So viel muss unterwegs sein dürfen,
+# sonst fällt Ton weg: Mit den üblichen 5760 Bytes gehen dann nur 14 KB/s durch, nötig sind 32.
+# Verdichtet (format=adpcm) sind es nur 8 KB/s, dann überbrückt dieser Speicher zwei Sekunden ohne WLAN.
+network:
+  tcp_send_buffer: 16384
 
 # WLAN per USB-Kabel auf https://web.esphome.io eintragen
 improv_serial:

@@ -1,5 +1,5 @@
 #pragma once
-// GET /audio.wav?key=... und sonst nichts. Ohne ESPHome-Abhaengigkeiten ausser Log, laeuft auch im Simulator.
+// GET /audio.wav?key=... und sonst nichts, mit &format=adpcm auf ein Viertel verdichtet. Ohne ESPHome-Abhaengigkeiten ausser Log, laeuft auch im Simulator.
 
 #include "esphome/components/audio_stream/audio_stream.h"
 
