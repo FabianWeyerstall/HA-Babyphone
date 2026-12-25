@@ -141,7 +141,7 @@ Handys und Meldungen änderst du später dort über das Zahnrad.
 ## Gut zu wissen
 
 - **Fällt Home Assistant oder das Internet zu Hause aus, kommt keine Warnung.** Verlass dich deshalb nicht allein darauf.
-- Dass ein Babyphone ausgesteckt ist, bemerkt Home Assistant erst nach etwa 2 Minuten.
+- Ist das Babyphone ausgesteckt oder ohne WLAN, steht es nach etwa 25 Sekunden als „Nicht erreichbar“ auf der Seite. Die Mitteilung kommt nach etwa 40 Sekunden.
 - Stummschalter und Fokus am iPhone gelten auch für diese Alarme.
 - Das Babyphone öffnet den Ton nur, während jemand zuhört, und schließt ihn spätestens 90 Sekunden danach. Vom Babyphone bis zu Home Assistant ist er nicht verschlüsselt, der Schlüssel dafür schon.
 - Mithören geht nur bei geöffneter Seite, unterwegs nur mit Zugriff auf dein Home Assistant, zum Beispiel über VPN.

@@ -21,6 +21,7 @@ from .alarm import Alarm, notify_service
 from .audio import Audio
 from .const import CONF_DEVICE, CONF_FAULT, CONF_NOISE, CONF_PHONES, DOMAIN, PANEL
 from .device import action, entities
+from .reach import watch
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -105,6 +106,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
         ]
 
     entry.async_on_unload(async_at_started(hass, start_alarms))
+    if "level" in found:
+        entry.async_create_background_task(
+            hass, watch(hass, device_id, found["level"]), "babyphone reach"
+        )
 
     @callback
     def renamed(event: Event) -> None:

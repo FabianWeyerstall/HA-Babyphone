@@ -105,7 +105,7 @@ class Audio:
         timeout = aiohttp.ClientTimeout(total=None, sock_connect=5, sock_read=5)
         async with async_get_clientsession(self._hass).get(url, timeout=timeout) as response:
             if response.status == 503:
-                raise Problem("Alle Plätze zum Mithören sind belegt.")
+                raise Problem("Alle Plätze zum Mithören sind belegt. Hört gerade die App oder die Elternstation mit?")
             if response.status != 200:
                 raise Problem("Das Babyphone hat den Ton abgelehnt.")
             await response.content.readexactly(WAV_HEADER)
