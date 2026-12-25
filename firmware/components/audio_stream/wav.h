@@ -41,29 +41,29 @@ inline std::vector<uint8_t> wav_header(uint32_t sample_rate, bool adpcm) {
   return wav;
 }
 
-/// Schickt den Ton, bis `send` oder `go` false liefert. `stream` ist der Kern, `listener` ein offener Platz.
+/// Schickt den Ton, bis `send` oder `go` false liefert. `listener` ist mit derselben Fassung geoeffnet (open_listener).
 template<typename Stream, typename Send, typename Go>
 void send_wav(Stream *stream, int listener, bool adpcm, Send &&send, Go &&go) {
   const auto head = wav_header(stream->sample_rate(), adpcm);
   if (!send(WAV_RESPONSE, strlen(WAV_RESPONSE)) || !send(head.data(), head.size()))
     return;
-  int16_t pcm[ADPCM_SAMPLES];  // 32 ms
-  auto *bytes = reinterpret_cast<uint8_t *>(pcm);
+  // Verdichtet immer drei Bloecke (95 ms) auf einmal: weniger, dafuer groessere Funkpakete
+  uint8_t chunk[1024];
+  const size_t want = adpcm ? 3 * ADPCM_BLOCK : sizeof(chunk);
   size_t have = 0;
-  Adpcm state;
+  int empty = 0;
   while (go()) {
-    // Kommt nichts, liefert das Mikrofon nichts mehr. Die Gegenseite merkt es am Stillstand.
-    have += stream->wait_listener(listener, bytes + have, sizeof(pcm) - have, 200);
-    if (adpcm && have == sizeof(pcm)) {
-      const auto block = adpcm_block(state, pcm);
-      if (!send(block.data(), block.size()))
-        return;
-      have = 0;
-    } else if (!adpcm && have > 0) {
-      if (!send(bytes, have))
-        return;
-      have = 0;
-    }
+    const size_t got = stream->wait_listener(listener, chunk + have, want - have, 200);
+    // 5 s lang nichts: Das Mikrofon liefert nichts mehr. Sonst bliebe der Platz fuer immer belegt.
+    empty = got == 0 ? empty + 1 : 0;
+    if (empty >= 25)
+      return;
+    have += got;
+    if (have == 0 || (adpcm && have < want))
+      continue;
+    if (!send(chunk, have))
+      return;
+    have = 0;
   }
 }
 

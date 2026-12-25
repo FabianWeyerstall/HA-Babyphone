@@ -80,7 +80,7 @@ void AudioServer::run_() {
       vTaskDelay(pdMS_TO_TICKS(50));
       continue;
     }
-    if (this->connections_.load() >= MAX_CONNECTIONS) {
+    if (this->connections_.load() >= MAX_CONNECTIONS || !audio_stream::AudioStreamComponent::has_memory(8 * 1024)) {
       close(sock);
       continue;
     }
@@ -145,14 +145,15 @@ void AudioServer::serve_(int sock) {
   // Bei mehreren Plaetzen bleibt einer frei: App und Elternstation sollen trotz Home Assistant mithoeren koennen
   const uint8_t places = this->stream_->max_listeners();
   const bool room = places < 2 || this->stream_->listener_count() + 1 < places;
-  const int listener = room ? this->stream_->open_listener(audio_stream::Via::WIFI) : -1;
+  const bool adpcm = strstr(req, "format=adpcm") != nullptr;
+  const int listener = room ? this->stream_->open_listener(audio_stream::Via::WIFI, adpcm) : -1;
   if (listener < 0) {
     static constexpr char BUSY[] = "HTTP/1.0 503 Service Unavailable\r\nConnection: close\r\n\r\n";
     send_all(sock, BUSY, sizeof(BUSY) - 1);
     return;
   }
   audio_stream::send_wav(
-      this->stream_, listener, strstr(req, "format=adpcm") != nullptr,
+      this->stream_, listener, adpcm,
       [sock](const void *data, size_t len) { return send_all(sock, data, len); },
       [this]() { return this->enabled_.load(); });
   this->stream_->close_listener(listener);

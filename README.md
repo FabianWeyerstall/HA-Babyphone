@@ -33,7 +33,7 @@ Eine eigene Handy-App brauchst du nicht. Für Mitteilungen genügt die normale H
 
 | Teil | Hinweis |
 | --- | --- |
-| ESP32-C3 Super Mini oder ESP32-S3 Super Mini | 4 MB Flash |
+| ESP32-S3 Super Mini (empfohlen) oder ESP32-C3 Super Mini | 4 MB Flash. Der C3 hat wenig Speicher, bei schwachem WLAN stockt der Ton dort eher. |
 | Mikrofonmodul INMP441 | digital, I2S |
 | 6 dünne Kabel | möglichst unter 10 cm |
 | USB-C-Kabel und Netzteil | Das Kabel muss Daten übertragen können. |
