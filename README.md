@@ -13,7 +13,8 @@ Integration für ein selbst gebautes Babyphone mit ESP32, INMP441 und ESPHome. D
 - **Mithören** direkt in Home Assistant, im Browser oder in der Home-Assistant-App
 - **Alarm aufs Handy** bei einem Geräusch, dann jede Minute, solange es laut bleibt. „Verstanden“ beendet die Wiederholung.
 - **Mehrere Handys:** Bei der Einrichtung wählst du aus, wer Mitteilungen bekommt.
-- **Warnung**, wenn das Babyphone nicht erreichbar ist oder das Mikrofon keinen Ton liefert: fünfmal im Abstand von einer Minute, dann alle 15 Minuten
+- **Schalter für Mitteilungen** auf der Seite, auf der Karte und als Entität „Mitteilungen“ für Automationen. Aus heißt: keine Alarme und keine Warnungen.
+- **Warnung**, wenn das Babyphone nicht erreichbar ist oder das Mikrofon keinen Ton liefert: sofort, nach einer und nach sechs Minuten, dann alle 15 Minuten
 - **Empfindlichkeit** in Stufen oder als eigener Wert in dB
 - **Ruhe einmessen:** Das Babyphone hört 10 Sekunden zu und stellt die Alarmschwelle passend zum Zimmer ein.
 - **Rauschen ausblenden**, solange es still ist
@@ -141,7 +142,8 @@ Handys und Meldungen änderst du später dort über das Zahnrad.
 ## Gut zu wissen
 
 - **Fällt Home Assistant oder das Internet zu Hause aus, kommt keine Warnung.** Verlass dich deshalb nicht allein darauf.
-- Ist das Babyphone ausgesteckt oder ohne WLAN, steht es nach etwa 25 Sekunden als „Keine Verbindung“ auf der Seite. Die Mitteilung kommt nach etwa 40 Sekunden.
+- Ist das Babyphone ausgesteckt oder ohne WLAN, steht es nach etwa 25 Sekunden als „Keine Verbindung“ auf der Seite. Die Mitteilung kommt nach etwa 40 Sekunden. Ohne Mikrofon oder bei völliger Stille kann es bis zu einer Minute länger dauern.
+- Bricht die Verbindung immer wieder ab, kommt dafür nur eine Mitteilung „Verbindung instabil“. Bleibt das Babyphone länger als fünf Minuten am Stück weg, meldet es sich erneut.
 - Stummschalter und Fokus am iPhone gelten auch für diese Alarme.
 - Das Babyphone öffnet den Ton nur, während jemand zuhört, und schließt ihn spätestens 90 Sekunden danach. Vom Babyphone bis zu Home Assistant ist er nicht verschlüsselt, der Schlüssel dafür schon.
 - Der Ton kommt etwa 2 Sekunden verzögert, damit kurze WLAN-Aussetzer nicht zu hören sind.

@@ -7,6 +7,7 @@ CONF_DEVICE = "device_id"
 CONF_PHONES = "phones"
 CONF_NOISE = "noise"
 CONF_FAULT = "fault"
+CONF_ACTIVE = "active"  # der Schalter Mitteilungen
 
 # Namen der Entitäten aus firmware/packages. Darüber findet die Integration sie am ESPHome-Gerät.
 NAMES = {

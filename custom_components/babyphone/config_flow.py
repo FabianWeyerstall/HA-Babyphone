@@ -98,7 +98,8 @@ class BabyphoneOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors = _errors(self.hass, user_input) if user_input is not None else {}
         if user_input is not None and not errors:
-            return self.async_create_entry(data=user_input)
+            # Der Schalter Mitteilungen steht auch in den Optionen, aber nicht in diesem Formular
+            return self.async_create_entry(data={**self.config_entry.options, **user_input})
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(
