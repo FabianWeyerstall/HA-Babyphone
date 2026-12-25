@@ -1,0 +1,27 @@
+# BOOT-Taste: 1x kurz = ein Testgeräusch, 2x kurz = Lautstärketest
+binary_sensor:
+  - platform: gpio
+    id: boot_taste
+    internal: true
+    pin:
+      number: ${boot_pin}
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+      ignore_strapping_warning: true
+    filters:
+      - delayed_on_off: 20ms       # Prellen der Taste
+    on_multi_click:
+      - timing:
+          - ON for at most 0.6s
+          - OFF for at most 0.5s
+          - ON for at most 0.6s
+          - OFF for at least 0.2s
+        then:
+          - lambda: id(stream).play_level_test();
+      - timing:
+          - ON for at most 0.6s
+          - OFF for at least 0.6s
+        then:
+          - lambda: id(stream).play_test(1);

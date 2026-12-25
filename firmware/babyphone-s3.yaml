@@ -1,0 +1,12 @@
+# Babyphone für Home Assistant mit ESP32-S3 Super Mini und INMP441
+substitutions:
+  board: esp32s3
+  boot_pin: GPIO0                 # BOOT-Taste für das Testgeräusch
+  zuhoerer: "4"
+
+packages:
+  board: !include packages/supermini.yaml
+  kern: !include packages/kern.yaml
+  taste: !include packages/testtaste.yaml
+  wlan: !include packages/wlan-einrichten.yaml
+  home_assistant: !include packages/home-assistant.yaml

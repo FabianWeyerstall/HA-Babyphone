@@ -1,0 +1,13 @@
+# =====================================================================
+#  WLAN am Handy einrichten
+#
+#  Findet das Babyphone 90 Sekunden lang kein bekanntes WLAN, öffnet es ein eigenes ("Babyphone einrichten", nach dem friendly_name des Geräts).
+#  Wer sich damit verbindet, bekommt eine Seite, auf der man das eigene WLAN auswählt.
+# =====================================================================
+wifi:
+  ap:
+    ssid: "${friendly_name} einrichten"
+    password: ${einrichten_passwort}   # nötig, denn über dieses WLAN lässt sich auch Firmware aufspielen
+    ap_timeout: 90s
+
+captive_portal:

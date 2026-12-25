@@ -1,0 +1,128 @@
+# =====================================================================
+#  Kern: Mikrofon, Alarmschwelle, Testgeräusche und WLAN. Braucht jede Fassung.
+#
+#  Nach draußen bietet er selbst nichts an, das macht home-assistant.yaml.
+#
+#  Aufgebaut auf github.com/aukeboskma/esp32-babyfoon (MIT)
+# =====================================================================
+
+substitutions:
+  name: babyphone
+  friendly_name: Babyphone
+  versie: "4.1.0"
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  name_add_mac_suffix: true      # so vertragen sich mehrere Babyphones im selben WLAN
+  min_version: 2026.12.0
+  project:
+    name: "babyphone.${board}"
+    version: "${versie}"
+
+esp32:
+  variant: ${board}
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+  hardware_uart: USB_SERIAL_JTAG
+
+# Neue Firmware über WLAN aufspielen
+ota:
+  - platform: esphome
+    encryption:
+      key: ${api_schluessel}
+
+wifi:
+  power_save_mode: light
+  reboot_timeout: 15min          # hängt das WLAN, hilft ein Neustart.
+
+# WLAN per USB-Kabel auf https://web.esphome.io eintragen
+improv_serial:
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/FabianWeyerstall/HA-Babyphone
+      ref: main
+      path: firmware/components
+    components: [audio_stream, ha_audio]
+
+audio_stream:
+  id: stream
+  microphone:
+    microphone: mic              # steht in der Datei des Boards
+    gain_factor: ${verstaerkung}
+  level_offset: ${pegel_abgleich}
+  max_clients: ${zuhoerer}       # so viele können gleichzeitig zuhören, über alle Wege zusammen
+  buffer_duration: 500ms
+  high_pass: 150Hz               # filtert Netzbrummen und tiefes Dröhnen
+  noise_gate:
+    enabled: false
+    threshold: -58
+    hold: 2500ms
+  on_tune:
+    - script.execute: ruhe_einmessen
+  on_threshold:
+    - number.set:
+        id: schwelle
+        value: !lambda return x;
+  on_gate:
+    - lambda: |-
+        if (x) id(rauschen_aus).turn_on(); else id(rauschen_aus).turn_off();
+
+# Einstellungen, die das Babyphone sich merkt. Jeder Weg ändert dieselben.
+number:
+  - platform: template
+    id: schwelle
+    name: "Alarmschwelle"
+    icon: mdi:volume-high
+    unit_of_measurement: dB
+    optimistic: true
+    restore_value: true
+    initial_value: 60
+    min_value: 30
+    max_value: 100
+    step: 1
+    mode: slider
+    on_value:
+      - lambda: id(stream).set_sound_threshold(x);
+
+switch:
+  - platform: template
+    id: rauschen_aus
+    name: "Rauschen ausblenden"
+    icon: mdi:waveform
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    turn_on_action:
+      - lambda: id(stream).set_gate_enabled(true);
+    turn_off_action:
+      - lambda: id(stream).set_gate_enabled(false);
+
+# Ruhe einmessen: 10 s zuhören, die ruhigsten 7 Werte mitteln, Schwelle 10 dB darüber.
+# Sie landet nie über 70 dB, damit ein lautes Einmessen den Alarm nicht abschaltet.
+globals:
+  - id: messwerte
+    type: std::vector<float>
+
+script:
+  - id: ruhe_einmessen
+    mode: single
+    then:
+      - lambda: id(messwerte).clear();
+      - repeat:
+          count: 10
+          then:
+            - delay: 1s
+            - lambda: id(messwerte).push_back(id(stream).get_level_db());
+      - number.set:
+          id: schwelle
+          value: !lambda |-
+            auto v = id(messwerte);
+            std::sort(v.begin(), v.end());
+            float sum = 0;
+            for (size_t i = 0; i < 7; i++) sum += v[i];
+            return std::min(70.0f, std::max(35.0f, roundf(sum / 7 + 10.0f)));
