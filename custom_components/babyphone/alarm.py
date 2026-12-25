@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Callable
+import hashlib
 import logging
 
 from homeassistant.components.mobile_app.util import get_notify_service, webhook_id_from_device_id
@@ -92,7 +93,9 @@ class Alarm:
         self._changed = asyncio.Event()
 
     def _button(self, kind: str) -> str:
-        return f"BABYPHONE_{kind}_{self._entities['noise']}_{self._phone}".replace(".", "_").upper()
+        """Kennung der Mitteilung. Apple verwirft Mitteilungen, deren Kennung länger als 64 Zeichen ist."""
+        own = hashlib.sha256(f"{self._entities['noise']} {self._phone}".encode()).hexdigest()[:16]
+        return f"BABYPHONE_{kind}_{own.upper()}"
 
     async def _wait(self, ready: Callable[[], bool], timeout: float | None = None) -> bool:
         """True, sobald `ready` gilt, False nach Ablauf der Zeit."""
