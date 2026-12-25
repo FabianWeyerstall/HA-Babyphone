@@ -1,0 +1,26 @@
+name: Release
+
+# Veröffentlicht eine neue Version, sobald sich "version" in der manifest.json auf main ändert.
+on:
+  push:
+    branches: [main]
+    paths: [custom_components/babyphone/manifest.json, .github/workflows/release.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -er .version custom_components/babyphone/manifest.json)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Ungültige Version: $version"; exit 1; }
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version gibt es schon"
+            exit 0
+          fi
+          gh release create "v$version" --target "$GITHUB_SHA" --title "$version" --generate-notes
