@@ -26,6 +26,9 @@
     "abort": {
       "already_configured": "This baby monitor is already set up.",
       "no_babyphone": "No baby monitor found. Add it with ESPHome first."
+    },
+    "error": {
+      "no_push": "At least one phone cannot receive notifications. Allow them in the Home Assistant app. If two phones share a name, change the device name of one in the app."
     }
   },
   "options": {
@@ -42,6 +45,15 @@
           "fault": "When the baby monitor cannot be reached or the microphone delivers no sound."
         }
       }
+    },
+    "error": {
+      "no_push": "At least one phone cannot receive notifications. Allow them in the Home Assistant app. If two phones share a name, change the device name of one in the app."
+    }
+  },
+  "issues": {
+    "no_push": {
+      "title": "Baby monitor: phone gets no alarms",
+      "description": "These phones get no alarms: {phones}. Allow notifications in the Home Assistant app. If two phones share a name, change the device name of one in the app. Then restart Home Assistant."
     }
   }
 }

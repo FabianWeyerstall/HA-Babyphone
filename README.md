@@ -5,7 +5,7 @@ Integration für ein selbst gebautes Babyphone mit ESP32, INMP441 und ESPHome. D
 - **Seite „Babyphone“** in der Seitenleiste: mithören, Empfindlichkeit, Probealarm, WLANs, Verlauf der letzten 24 Stunden
 - **Karte** für jedes Dashboard: Zustand und Mithören
 - **Alarme:** sofort bei einem Geräusch, dann jede Minute, solange es laut bleibt. „Verstanden“ beendet die Wiederholung.
-- **Warnung**, wenn das Babyphone nicht erreichbar ist oder das Mikrofon keinen Ton liefert
+- **Warnung**, wenn das Babyphone nicht erreichbar ist oder das Mikrofon keinen Ton liefert: fünfmal im Abstand von einer Minute, dann alle 15 Minuten
 
 ## Voraussetzungen
 

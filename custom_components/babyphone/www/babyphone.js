@@ -2,12 +2,15 @@
 
 const RATE = 16000;
 const LEAD = 0.3; // Sekunden Vorrat gegen Aussetzer im WLAN
+const SILENCE = 2500; // ms ohne Ton, ab dann ist es nicht mehr "Live"
+const RETRY = 8000; // ms ohne jede Nachricht, dann neu anmelden
 const GAIN_KEY = "babyphone-gain";
 
 /** Spielt den Ton, den Home Assistant vom Babyphone weiterreicht. Einer für alle Karten der Seite. */
 class Player extends EventTarget {
   entryId = null; // hört gerade dieses Babyphone
   status = "";
+  views = new Set(); // sichtbare Ansichten
   gain = Number(localStorage.getItem(GAIN_KEY) ?? 12); // dB, wie anfangs in der Babyphone-App
 
   _set(status) {
@@ -34,26 +37,59 @@ class Player extends EventTarget {
     // Ohne Tippen spielt der Browser nichts ab, etwa wenn die Seite über eine Mitteilung aufging
     ctx.onstatechange = () => this._ctx === ctx && this._data && this._set(this._playing());
     ctx.resume();
+    this._connection = hass.connection;
+    this._subscribe();
+    this._watch = setInterval(() => {
+      const quiet = Date.now() - this._heard;
+      if (quiet > SILENCE && this._data) {
+        this._data = false;
+        this._set("Der Ton kommt nicht an.");
+      }
+      if (quiet > RETRY) this._subscribe();
+    }, 500);
+  }
+
+  /** Meldet sich an, auch erneut, wenn Home Assistant weg war oder das Babyphone neu geladen wurde */
+  async _subscribe() {
+    const ctx = this._ctx;
+    const attempt = (this._attempt = {});
+    const current = () => this._ctx === ctx && this._attempt === attempt;
+    this._heard = Date.now();
+    this._unsubscribe?.();
+    this._unsubscribe = null;
     try {
-      const unsubscribe = await hass.connection.subscribeMessage((m) => this._ctx === ctx && this._receive(m), {
+      const unsubscribe = await this._connection.subscribeMessage((m) => current() && this._receive(m), {
         type: "babyphone/listen",
-        entry_id: entryId,
+        entry_id: this.entryId,
       });
-      if (this._ctx === ctx) this._unsubscribe = unsubscribe;
-      else unsubscribe();
+      // Die alte Anmeldung kann mit der Verbindung verschwunden sein
+      const quietly = () => Promise.resolve(unsubscribe()).catch(() => {});
+      if (current()) this._unsubscribe = quietly;
+      else quietly();
     } catch (err) {
-      if (this._ctx !== ctx) return;
-      this.stop();
+      if (!current()) return;
+      this._heard = Date.now() - RETRY + 2000;
       this._set(err.message || "Der Ton kommt nicht an.");
     }
   }
 
   stop() {
+    clearInterval(this._watch);
     this._unsubscribe?.();
     this._ctx?.close();
-    this._unsubscribe = this._ctx = this.entryId = null;
+    this._unsubscribe = this._ctx = this._attempt = this.entryId = null;
     this._data = false;
     this._set("");
+  }
+
+  /** Hört auf, wenn die Ansicht verschwindet. Startet Home Assistant gerade neu, kommt sie gleich wieder. */
+  release(view, tries = 60) {
+    this.views.delete(view);
+    if (view.entryId !== this.entryId || [...this.views].some((v) => v.entryId === this.entryId)) return;
+    const hass = document.querySelector("home-assistant")?.hass;
+    const restarting = hass && (!hass.connected || hass.config?.state !== "RUNNING" || !hass.panels?.babyphone);
+    if (restarting && tries > 0) setTimeout(() => this.release(view, tries - 1), 2000);
+    else this.stop();
   }
 
   resume() {
@@ -74,7 +110,8 @@ class Player extends EventTarget {
     return this.blocked ? "Zum Hören tippen" : "Live";
   }
 
-  _receive({ pcm, problem }) {
+  _receive({ pcm, problem, ended }) {
+    this._heard = Date.now() - (ended ? RETRY - 1000 : 0); // neu geladen: gleich wieder anmelden
     if (problem) {
       this._data = false;
       this._set(problem);
@@ -185,6 +222,7 @@ class BabyphoneView extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
+    this._held = new Set(); // Regler, die gerade jemand bedient
     this._update = () => this._hass && this._render();
   }
 
@@ -210,13 +248,18 @@ class BabyphoneView extends HTMLElement {
 
   connectedCallback() {
     player.addEventListener("change", this._update);
+    player.views.add(this);
     this._timer = setInterval(this._update, 20000); // "vor 3 Minuten"
   }
 
   disconnectedCallback() {
     player.removeEventListener("change", this._update);
     clearInterval(this._timer);
-    if (player.entryId === this._phone?.entry_id) player.stop();
+    player.release(this);
+  }
+
+  get entryId() {
+    return this._phone?.entry_id;
   }
 
   $(selector) {
@@ -237,7 +280,18 @@ class BabyphoneView extends HTMLElement {
     const on = (role, event, run) => {
       const row = this.$(`[data-role=${role}]`);
       row.hidden = !id[role];
-      if (event) (row.querySelector("select, input") ?? row)[event] = (e) => this._try(".action", () => run(e.target));
+      const el = row.querySelector("select, input");
+      if (event) (el ?? row)[event] = async (e) => {
+        this._held.add(role);
+        const ok = await this._try(".action", () => run(e.target));
+        // Der neue Wert kommt kurz nach der Antwort. Nach einem Fehler gilt sofort wieder der alte.
+        setTimeout(() => this._held.delete(role) && this._update(), ok ? 1500 : 0);
+      };
+      // Beim Ziehen nicht dazwischenfunken
+      if (el?.type === "range") el.oninput = () => {
+        this._held.add(role);
+        row.querySelector(".value").textContent = `${Number(el.value)} dB`;
+      };
     };
     on("sensitivity", "onchange", (el) => this._call("select", "select_option", { entity_id: id.sensitivity, option: el.value }));
     on("threshold", "onchange", (el) => this._call("number", "set_value", { entity_id: id.threshold, value: Number(el.value) }));
@@ -271,9 +325,10 @@ class BabyphoneView extends HTMLElement {
     const el = this.$(note);
     try {
       el.textContent = (await run()) ?? "";
+      return true;
     } catch (err) {
       el.textContent = err.message || "Das hat nicht geklappt.";
-      this._render();
+      return false;
     }
   }
 
@@ -308,13 +363,12 @@ class BabyphoneView extends HTMLElement {
   }
 
   _renderSettings(last) {
-    const busy = this.shadowRoot.activeElement; // dem Finger nicht dazwischenfunken
     const each = (role, set) => {
       const row = this.$(`[data-role=${role}]`);
       const state = this._state(role);
       const input = row.querySelector("select, input");
       if (input) input.disabled = !state;
-      if (state && input !== busy) set(row, state, input);
+      if (state && !this._held.has(role)) set(row, state, input);
     };
     each("sensitivity", (_row, state, el) => {
       const options = state.attributes.options ?? [];
@@ -361,6 +415,8 @@ class BabyphoneView extends HTMLElement {
 
   async _loadHistory() {
     const { reported, reported_level: level } = this._phone.entities;
+    const last = this._state("reported")?.state;
+    const lastLevel = this._state("reported_level")?.state;
     let history = {};
     try {
       history = await this._hass.callWS({
@@ -375,20 +431,20 @@ class BabyphoneView extends HTMLElement {
     }
     const levels = (history[level] ?? []).filter((x) => !isNaN(x.s));
     const seen = new Set();
-    const rows = (history[reported] ?? [])
-      .map((x) => x.s)
+    // Das neueste Geräusch steht erst nach ein paar Sekunden in der Datenbank
+    const rows = [...(history[reported] ?? []).map((x) => x.s), last ?? ""]
       .filter((s) => Date.now() - Date.parse(s) < 864e5 && !seen.has(s) && seen.add(s))
       .reverse()
       .slice(0, 20)
       .map((s) => {
         const time = Date.parse(s) / 1000;
-        const db = levels.filter((x) => (x.lc ?? x.lu) <= time + 1).pop();
+        const db = s === last ? { s: lastLevel } : levels.filter((x) => (x.lc ?? x.lu) <= time + 1).pop();
         const row = Object.assign(document.createElement("div"), { className: "log" });
         row.append(
           Object.assign(document.createElement("span"), {
             textContent: new Date(s).toLocaleString("de", { weekday: "short", hour: "2-digit", minute: "2-digit" }),
           }),
-          Object.assign(document.createElement("span"), { textContent: db ? `${Math.round(db.s)} dB` : "" }),
+          Object.assign(document.createElement("span"), { textContent: db && !isNaN(db.s) ? `${Math.round(db.s)} dB` : "" }),
         );
         return row;
       });
@@ -408,9 +464,21 @@ function ago(iso) {
 class BabyphoneBase extends HTMLElement {
   _views = [];
 
+  connectedCallback() {
+    // Holt nach, was beim Öffnen noch nicht da war, und bemerkt neue Babyphones und Entitäten
+    this._timer = setInterval(() => this._hass && this._load(), 10000);
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._timer);
+  }
+
   set hass(hass) {
     this._hass = hass;
-    if (!this._loading) this._loading = this._load();
+    if (!this._loaded) {
+      this._loaded = true;
+      this._load();
+    }
     for (const view of this._views) view.hass = hass;
   }
 
@@ -419,9 +487,13 @@ class BabyphoneBase extends HTMLElement {
     try {
       phones = await this._hass.callWS({ type: "babyphone/list" });
     } catch {
-      /* Integration nicht geladen */
+      if (this._views.length) return; // Home Assistant ist kurz weg, die Anzeige bleibt
     }
     const wanted = this._pick(phones);
+    const key = JSON.stringify(wanted);
+    // Während jemand zuhört, nichts umbauen
+    if (key === this._shown || (this._views.length && player.entryId)) return;
+    this._shown = key;
     this._views = wanted.map((phone) => {
       const view = document.createElement("babyphone-view");
       view.setup(phone, this._full);
@@ -477,9 +549,23 @@ class BabyphonePanel extends BabyphoneBase {
   _root() {
     return this.shadowRoot.querySelector("main");
   }
+  connectedCallback() {
+    super.connectedCallback();
+    this._open = () => this._ready(this._views.map((view) => view._phone));
+    window.addEventListener("location-changed", this._open);
+  }
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    window.removeEventListener("location-changed", this._open);
+  }
+  /** Aus der Mitteilung geöffnet: gleich mit dem Babyphone verbinden, das sich gemeldet hat */
   _ready(phones) {
-    // Aus der Mitteilung geöffnet: gleich verbinden
-    if (phones.length && new URLSearchParams(location.search).has("hoeren")) player.start(this._hass, phones[0].entry_id);
+    const wanted = new URLSearchParams(location.search).get("hoeren");
+    if (!wanted || !phones.length || location.pathname !== "/babyphone") return;
+    const phone = phones.find((p) => p.entry_id === wanted);
+    // Adresse aufräumen, damit die nächste Mitteilung wieder wirkt
+    history.replaceState(history.state, "", location.pathname);
+    if (phone && player.entryId !== phone.entry_id) player.start(this._hass, phone.entry_id);
   }
 }
 
