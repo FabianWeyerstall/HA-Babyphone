@@ -47,8 +47,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Mithör-Seite und Karte. Beide stecken in derselben Datei."""
     version = (await async_get_integration(hass, DOMAIN)).version
     url = f"/{DOMAIN}_files/babyphone.js"
+    www = Path(__file__).parent / "www"
     await hass.http.async_register_static_paths(
-        [StaticPathConfig(url, str(Path(__file__).parent / "www" / "babyphone.js"), True)]
+        [
+            StaticPathConfig(url, str(www / "babyphone.js"), True),
+            StaticPathConfig(f"/{DOMAIN}_files/fonts", str(www / "fonts"), True),
+        ]
     )
     hass.data[DOMAIN] = f"{url}?v={version}"
     frontend.add_extra_js_url(hass, hass.data[DOMAIN])

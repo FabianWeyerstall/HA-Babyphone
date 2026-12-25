@@ -6,6 +6,7 @@ const MAX_LEAD = 3;
 const SILENCE = 2500; // ms ohne Ton, ab dann ist es nicht mehr "Live"
 const RETRY = 8000; // ms ohne jede Nachricht, dann neu anmelden
 const GAIN_KEY = "babyphone-gain";
+const PHONE_KEY = "babyphone-phone"; // zuletzt gewählt
 
 const ADPCM_BLOCK = 256;
 const ADPCM_MOVE = [-1, -1, -1, -1, 2, 4, 6, 8];
@@ -185,122 +186,308 @@ class Player extends EventTarget {
 
 const player = new Player();
 
+// Farben, Schrift und Berge wie in der Babyphone-App (Theme.swift, MonitorView.swift)
+const C = {
+  night: "#161b45", hill: "#3a45a0", farHill: "#2a3377", butter: "#ffe094", ink: "#14183a", alarm: "#ff9a3c",
+  alarmHill: "#e5761a", danger: "#be222c", dangerFar: "#a31a23", dangerHill: "#8a121b",
+};
+const LOOKS = {
+  night: { sky: C.night, ink: "#fff", moon: C.butter, back: C.farHill, front: C.hill, button: C.butter, buttonInk: C.ink },
+  day: { sky: C.butter, ink: C.ink, moon: "#fff", back: "#8e9beb", front: C.hill, button: C.butter, buttonInk: C.ink },
+  sound: { sky: C.alarm, ink: C.ink, moon: C.butter, back: C.alarmHill, front: C.ink, button: C.butter, buttonInk: C.ink },
+  listening: { sky: C.hill, ink: "#fff", moon: C.butter, back: "#2f3987", front: C.night, button: "#fff", buttonInk: C.ink },
+  lost: { sky: C.danger, ink: "#fff", moon: "none", back: C.dangerFar, front: C.dangerHill, button: "#fff", buttonInk: C.dangerHill },
+};
+const TITLES = { calm: "Alles ruhig", sound: "Geräusch", listening: "Du hörst mit", lost: "Keine Verbindung", mic: "Mikrofon ohne Ton" };
+const LEVELS = { "Jeder Laut": 50, "Quengeln und Weinen": 60, "Nur lautes Weinen": 70 };
+const OWN = "Eigener Wert"; // ergibt sich aus dem Regler
+const TRAIL = 131; // so viele Sekunden zeigt der vordere Berg
+const JUST = 10000; // so lange gilt eine Meldung als "gerade eben"
+const DAY = 864e5;
+
+for (const [file, weight] of [["Medium", "500"], ["Bold", "700"]]) {
+  const font = new FontFace("Gabarito", `url(/babyphone_files/fonts/Gabarito-${file}.woff2)`, { weight, display: "swap" });
+  document.fonts.add(font);
+}
+
+const icon = (paths) =>
+  `<svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+
 const STYLE = `
   :host { display: block; }
-  .card { background: var(--ha-card-background, var(--card-background-color)); color: var(--primary-text-color);
-    border: 1px solid var(--ha-card-border-color, var(--divider-color)); border-radius: var(--ha-card-border-radius, 12px);
-    padding: 16px; margin-bottom: 12px; }
-  h2 { font-size: 1rem; font-weight: 500; margin: 0 0 8px; }
-  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .name { font-size: .875rem; color: var(--secondary-text-color); }
-  .state { font-size: 1.5rem; font-weight: 500; line-height: 1.25; margin-top: 2px; }
-  .loud .state { color: var(--warning-color, #c77700); }
-  .fault .state { color: var(--error-color); }
-  .note { font-size: .875rem; color: var(--secondary-text-color); margin-top: 4px; }
-  .meter { height: 6px; border-radius: 3px; background: var(--divider-color); margin: 16px 0; position: relative; }
-  .meter i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--primary-color); transition: width .4s; }
-  .meter b { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--primary-text-color); }
-  button { font: inherit; color: inherit; background: none; border: 1px solid var(--divider-color); border-radius: 10px;
-    min-height: 44px; padding: 0 16px; cursor: pointer; }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
-  button.main { width: 100%; background: var(--primary-color); border-color: var(--primary-color);
-    color: var(--text-primary-color, #fff); font-weight: 500; min-height: 52px; }
-  button[disabled] { opacity: .5; cursor: default; }
-  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
-  .row + .row { border-top: 1px solid var(--divider-color); }
-  .row small { display: block; color: var(--secondary-text-color); }
-  input[type=range] { flex: 1; max-width: 55%; accent-color: var(--primary-color); min-height: 44px; }
-  input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--primary-color); }
-  select, input[type=text], input[type=password] { font: inherit; color: inherit; min-height: 44px; padding: 0 10px; box-sizing: border-box;
-    background: var(--secondary-background-color); border: 1px solid var(--divider-color); border-radius: 10px; max-width: 60%; }
-  form { display: grid; gap: 8px; margin-top: 8px; }
-  form input { max-width: none !important; }
-  .buttons { display: flex; gap: 8px; margin-top: 8px; }
-  .buttons button { flex: 1; }
-  .log { display: flex; justify-content: space-between; padding: 8px 0; font-variant-numeric: tabular-nums; }
-  .log + .log { border-top: 1px solid var(--divider-color); }
-  [hidden] { display: none !important; }
+  :host([hidden]), [hidden] { display: none !important; }
+  .page { font-family: Gabarito, ui-rounded, system-ui, sans-serif; font-weight: 500; font-size: 18px; line-height: 1.3;
+    color: #fff; background: var(--front); transition: background .35s; -webkit-font-smoothing: antialiased; }
+  .full { min-height: 100%; }
+  .scene { position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--sky); color: var(--ink);
+    transition: background .35s, color .35s; }
+  .full .scene { height: calc(100vh - 28px); height: calc(100dvh - 28px); min-height: 540px; max-height: 860px; padding-top: env(safe-area-inset-top); }
+  .small .scene { height: 316px; }
+  .art { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .art path, .art circle { transition: fill .35s; }
+  .top, .head, .controls { position: relative; }
+  .top { display: flex; align-items: center; gap: 8px; padding: 6px 20px 0 24px; min-height: 44px; font-weight: 700; }
+  .top .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .top.menu { padding-left: 12px; }
+  .round { width: 44px; height: 44px; flex: none; display: grid; place-items: center; padding: 0; border-radius: 22px;
+    background: color-mix(in srgb, currentColor 14%, transparent); }
+  .toggle { background: none; }
+  .phones { position: relative; display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 24px 0; }
+  .phones button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 16px; font-weight: 700;
+    background: color-mix(in srgb, currentColor 14%, transparent); }
+  .phones button[aria-pressed=true] { background: var(--ink); color: var(--sky); }
+  .phones i { width: 10px; height: 10px; border-radius: 5px; background: currentColor; opacity: .5; }
+  .phones .sound i { background: ${C.alarm}; opacity: 1; box-shadow: 0 0 0 2px #fff; }
+  .phones .lost i, .phones .mic i { background: ${C.danger}; opacity: 1; box-shadow: 0 0 0 2px #fff; }
+  .head { padding: 18px 24px 0; }
+  .title { margin: 0; font-size: clamp(44px, 14vw, 58px); line-height: .95; font-weight: 700; letter-spacing: -.02em; }
+  .sub { margin: 12px 0 0; font-size: 19px; max-width: 24em; }
+  .hint { margin: 14px 0 0; font-weight: 700; max-width: 24em; }
+  .small .head { padding: 0 20px; max-width: 72%; }
+  .small .top { padding: 8px 20px 0; font-size: 16px; }
+  .small .title { font-size: 34px; }
+  .small .sub { font-size: 16px; margin-top: 6px; }
+  .small .hint { display: none; }
+  .small .scene { border-radius: var(--ha-card-border-radius, 12px); }
+  .small.page { background: none; }
+  .small .db { background: var(--sky); font-size: 18px; transition: background .35s; }
+  .label { position: absolute; left: 16px; padding: 2px 8px; border-radius: 12px; background: var(--sky); font-size: 15px; transition: background .35s; }
+  .db { position: absolute; right: 10px; padding: 0 4px; border-radius: 12px; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .controls { margin-top: auto; padding: 8px 20px 12px; color: #fff; }
+  .small .controls { padding: 4px 16px 16px; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  button:active { opacity: .75; }
+  button[disabled], input[disabled] { opacity: .45; cursor: default; }
+  :focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+  .main { display: block; width: 100%; min-height: 64px; padding: 0 20px; border-radius: 32px; font-size: 20px; font-weight: 700;
+    background: var(--button); color: var(--button-ink); transition: background .35s; }
+  .small .main { min-height: 52px; font-size: 18px; }
+  .main:focus-visible { outline-color: #fff; }
+  .volume { display: flex; align-items: center; gap: 14px; padding: 0 6px 6px; min-height: 44px; font-size: 16px; font-weight: 700; }
+
+  .ground { display: grid; gap: 44px; max-width: 1080px; margin: 0 auto; padding: 36px 24px calc(48px + env(safe-area-inset-bottom)); box-sizing: border-box; }
+  section { min-width: 0; scroll-margin-top: 24px; }
+  h2 { margin: 0 0 6px; font-size: 34px; line-height: 1.05; font-weight: 700; letter-spacing: -.02em; }
+  h3 { margin: 28px 0 8px; font-size: 20px; font-weight: 700; }
+  p { margin: 0; }
+  .note { font-size: 16px; min-height: 1.3em; margin-top: 10px; }
+  .choices { display: grid; gap: 10px; margin: 18px 0 0; border: 0; padding: 0; min-width: 0; }
+  .choice { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; box-sizing: border-box; padding: 8px 20px;
+    border-radius: 30px; background: rgba(255,255,255,.16); cursor: pointer; font-size: 20px; font-weight: 700; position: relative; }
+  .choice small { font-size: 16px; font-weight: 500; white-space: nowrap; }
+  .choice:has(:checked) { background: ${C.butter}; color: ${C.ink}; }
+  .choice:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 3px; }
+  .choice input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 8px 0; box-sizing: border-box; }
+  .row small { display: block; font-size: 15px; font-weight: 500; }
+  .line { border-top: 1px solid rgba(255,255,255,.18); }
+  .fine { display: block; margin-top: 18px; font-weight: 700; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+  .pill { flex: 1 1 auto; min-height: 50px; padding: 0 18px; border-radius: 25px; background: rgba(255,255,255,.16); font-size: 17px; font-weight: 700; }
+  .slim { flex: none; min-height: 44px; }
+  .more { margin-top: 10px; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; min-width: 0; height: 44px; margin: 0; background: none; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px;
+    background: linear-gradient(${C.butter} 0 0) 0 / var(--fill, 0%) 100% no-repeat rgba(255,255,255,.28); }
+  input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: rgba(255,255,255,.28); }
+  input[type=range]::-moz-range-progress { height: 6px; border-radius: 3px; background: ${C.butter}; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -11px; border-radius: 14px; background: #fff; }
+  input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 14px; background: #fff; }
+  .switch { -webkit-appearance: none; appearance: none; flex: none; width: 56px; height: 34px; margin: 0; border-radius: 17px; background: rgba(255,255,255,.28);
+    position: relative; cursor: pointer; transition: background .2s; }
+  .switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 28px; height: 28px; border-radius: 14px; background: #fff; transition: transform .2s; }
+  .switch:checked { background: ${C.butter}; }
+  .switch:checked::after { transform: translateX(22px); background: ${C.ink}; }
+  .chart { display: block; width: 100%; height: 130px; margin-top: 18px; overflow: visible; }
+  .axis { display: flex; justify-content: space-between; font-size: 15px; margin: 6px 0 10px; }
+  .log { display: flex; align-items: baseline; gap: 16px; padding: 15px 0; border-top: 1px solid rgba(255,255,255,.18); font-variant-numeric: tabular-nums; }
+  .log b { font-size: 24px; font-weight: 700; line-height: 1; }
+  .log span { flex: 1; }
+  .log strong { color: ${C.butter}; font-weight: 700; }
+  summary { display: flex; align-items: center; min-height: 60px; cursor: pointer; font-weight: 700; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "+"; font-size: 26px; line-height: 1; margin-right: 10px; }
+  details[open] summary::before { content: "–"; }
+  form { display: grid; gap: 10px; }
+  form input { font: inherit; color: ${C.ink}; background: #fff; border: 0; border-radius: 25px; min-height: 50px; padding: 0 20px; box-sizing: border-box; width: 100%; }
+  form input::placeholder { color: #5a5f86; opacity: 1; }
+  @media (min-width: 900px) {
+    .full .scene { height: 68vh; min-height: 520px; }
+    .full .title { font-size: 76px; }
+    .full .sub { font-size: 22px; }
+    .full .top, .full .phones, .full .head { padding-left: max(32px, calc(50% - 540px)); padding-right: max(32px, calc(50% - 540px)); }
+    .full .label { left: max(24px, calc(50% - 548px)); }
+    .full .controls { width: 460px; align-self: center; }
+    .ground { grid-template-columns: 1fr 1fr; gap: 56px 72px; max-width: none;
+      padding: 48px max(32px, calc(50% - 540px)) 64px; }
+    .ground .history-section { grid-row: span 2; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::after { transition: none !important; scroll-behavior: auto !important; } }
 `;
 
-const MAIN = `
-  <div class="card status">
-    <div class="top"><div>
-      <div class="name"></div><div class="state" role="status"></div><div class="note last"></div>
-    </div></div>
-    <div class="meter" aria-hidden="true"><i></i><b></b></div>
-    <button class="main listen"></button>
-    <div class="note audio" role="status"></div>
-    <label class="row volume"><span>Lautstärke</span><input type="range" min="0" max="30" step="1" class="gain"></label>
-  </div>`;
-
-const SETTINGS = `
-  <div class="card">
-    <h2>Empfindlichkeit</h2>
-    <label class="row" data-role="sensitivity"><span>Melden bei</span><select></select></label>
-    <label class="row" data-role="threshold"><span>Alarm ab <span class="value"></span></span><input type="range"></label>
-    <label class="row" data-role="gate"><span>Rauschen ausblenden</span><input type="checkbox"></label>
-    <div class="buttons">
-      <button data-role="tune">Ruhe einmessen</button><button data-role="test">Probealarm</button>
+const SCENE = `
+  <div class="scene">
+    <svg class="art" aria-hidden="true"></svg>
+    <div class="top"></div>
+    <nav class="phones" aria-label="Babyphone wählen" hidden></nav>
+    <div class="head">
+      <h1 class="title" role="status"></h1><p class="sub"></p><p class="hint" hidden></p>
     </div>
-    <div class="note action" role="status"></div>
-  </div>
-  <div class="card">
-    <h2>Verlauf, 24 Stunden</h2>
-    <div class="history"></div>
-  </div>
-  <div class="card connection">
-    <h2>Verbindung</h2>
-    <label class="row" data-role="bluetooth"><span>Bluetooth<small>nur für die Babyphone-App und die Elternstation</small></span><input type="checkbox"></label>
-    <div class="row" data-role="wifi"><span>Verbunden mit</span><span class="value"></span></div>
-    <div class="networks"></div>
-    <details class="add"><summary class="row">WLAN hinzufügen</summary>
-      <form>
-        <input type="text" name="ssid" placeholder="Name" aria-label="Name des WLANs" autocapitalize="off" autocomplete="off" required maxlength="32">
-        <input type="password" name="password" placeholder="Passwort" aria-label="Passwort des WLANs" autocomplete="off" minlength="8" maxlength="64">
-        <button class="main">Speichern</button>
-      </form>
-    </details>
-    <div class="note wifi-note" role="status"></div>
+    <div class="label" hidden></div><div class="db" hidden></div>
+    <div class="controls">
+      <label class="volume" hidden><span>Lautstärke</span><input type="range" min="0" max="30" step="1" class="gain"></label>
+      <button class="main listen"></button>
+    </div>
   </div>`;
 
-/** Ein Babyphone: Zustand und Mithören, mit `full` auch alle Einstellungen */
+const GROUND = `
+  <div class="ground">
+    <section class="history-section">
+      <h2 class="count"></h2><p>in den letzten 24 Stunden</p>
+      <svg class="chart" aria-hidden="true" preserveAspectRatio="none"></svg>
+      <div class="axis" aria-hidden="true"><span>Gestern, <span class="from"></span></span><span>Jetzt</span></div>
+      <div class="history"></div>
+      <button class="pill slim more" hidden>Alle zeigen</button>
+    </section>
+    <section class="settings-section">
+      <h2>Wann soll es sich melden?</h2>
+      <fieldset class="choices" data-role="sensitivity" aria-label="Empfindlichkeit"></fieldset>
+      <label class="fine" data-role="threshold">Genauer: ab <span class="value"></span><input type="range"></label>
+      <div class="buttons">
+        <button class="pill" data-role="tune">An das Zimmer anpassen</button><button class="pill" data-role="test">Probealarm</button>
+      </div>
+      <p class="note action" role="status"></p>
+      <label class="row line" data-role="gate"><span>Rauschen ausblenden<small>beim Mithören, solange es still ist</small></span><input type="checkbox" class="switch" role="switch"></label>
+    </section>
+    <section class="connection">
+      <h2>Verbindung</h2>
+      <label class="row" data-role="bluetooth"><span>Bluetooth<small>nur für die Babyphone-App und die Elternstation</small></span><input type="checkbox" class="switch" role="switch"></label>
+      <div class="row line" data-role="wifi"><span>Verbunden mit</span><strong class="value"></strong></div>
+      <div class="networks"></div>
+      <details class="add line"><summary>WLAN hinzufügen</summary>
+        <form>
+          <input type="text" name="ssid" placeholder="Name" aria-label="Name des WLANs" autocapitalize="off" autocomplete="off" required maxlength="32">
+          <input type="password" name="password" placeholder="Passwort" aria-label="Passwort des WLANs" autocomplete="off" minlength="8" maxlength="64">
+          <button class="pill">Speichern</button>
+        </form>
+      </details>
+      <p class="note wifi-note" role="status"></p>
+    </section>
+  </div>`;
+
+/** Weicher Bergrücken aus Höhen in px von oben, von links nach rechts */
+function ridge(ys, width, bottom) {
+  const step = width / (ys.length - 1);
+  const p = (x, y) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+  let d = `M0 ${bottom}L${p(0, ys[0])}`;
+  for (let i = 0; i + 1 < ys.length; i++) d += `Q${p(i * step, ys[i])} ${p((i + 0.5) * step, (ys[i] + ys[i + 1]) / 2)}`;
+  return `${d}L${p(width, ys.at(-1))}L${width} ${bottom}Z`;
+}
+
+function moonPath(x, y, r) {
+  const at = (a, b) => `${(x + a * r).toFixed(1)} ${(y + b * r).toFixed(1)}`;
+  return `M${at(0.34, -0.94)}A${r} ${r} 0 1 0 ${at(0.94, 0.34)}A${r * 0.78} ${r * 0.78} 0 0 1 ${at(0.34, -0.94)}Z`;
+}
+
+const clock = (time) => new Date(time).toLocaleTimeString("de", { hour: "2-digit", minute: "2-digit" });
+
+/** "seit 1 Stunde 40 Minuten" */
+function since(time) {
+  const minutes = Math.floor((Date.now() - time) / 60000);
+  if (minutes < 1) return "seit eben";
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  const h = hours === 1 ? "1 Stunde" : `${hours} Stunden`;
+  const m = rest === 1 ? "1 Minute" : `${rest} Minuten`;
+  return `seit ${!hours ? m : !rest || hours > 9 ? h : `${h} ${m}`}`;
+}
+
+const NUMBERS = ["Kein", "Ein", "Zwei", "Drei", "Vier", "Fünf", "Sechs", "Sieben", "Acht", "Neun", "Zehn", "Elf", "Zwölf"];
+const make = (tag, props, ...children) => {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...children);
+  return el;
+};
+
+/** Ein Babyphone: Zustand und Mithören, mit `full` auch Verlauf und alle Einstellungen */
 class BabyphoneView extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
     this._held = new Set(); // Regler, die gerade jemand bedient
+    this._trail = [];
     this._update = () => this._hass && this._render();
   }
 
   setup(phone, full) {
     this._phone = phone;
     this._full = full;
-    this.shadowRoot.innerHTML = `<style>${STYLE}</style>${MAIN}${full ? SETTINGS : ""}`;
-    this.$(".name").textContent = phone.name;
+    this.shadowRoot.innerHTML = `<style>${STYLE}</style><div class="page ${full ? "full" : "small"}">${SCENE}${full ? GROUND : ""}</div>`;
+    this._page = this.$(".page");
+    const top = this.$(".top");
+    if (full) {
+      const jump = (label, paths, target) => {
+        const button = make("button", { className: "round", innerHTML: icon(paths), onclick: () => this.$(target).scrollIntoView({ behavior: "smooth" }) });
+        button.setAttribute("aria-label", label);
+        return button;
+      };
+      const menu = make("button", { className: "round toggle", innerHTML: icon('<path d="M3 6h16M3 11h16M3 16h16"/>'), hidden: true });
+      menu.setAttribute("aria-label", "Menü");
+      menu.onclick = () => this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }));
+      top.append(
+        menu,
+        make("span", { className: "name", textContent: phone.name }),
+        jump("Verlauf", '<path d="M2 17l5-7 3.5 4L15 5l5 12"/>', ".history-section"),
+        jump("Einstellungen", '<path d="M3 7h8M17 7h2M3 15h2M11 15h8"/><circle cx="14" cy="7" r="2.6"/><circle cx="8" cy="15" r="2.6"/>', ".settings-section"),
+      );
+    } else top.append(make("span", { className: "name", textContent: phone.name }));
     this.$(".listen").onclick = () => {
       if (player.entryId !== phone.entry_id) player.start(this._hass, phone.entry_id);
       else if (player.blocked) player.resume();
       else player.stop();
     };
-    this.$(".gain").value = player.gain;
-    this.$(".gain").oninput = (e) => player.setGain(Number(e.target.value));
+    const gain = this.$(".gain");
+    gain.value = player.gain;
+    fill(gain);
+    gain.oninput = () => {
+      fill(gain);
+      player.setGain(Number(gain.value));
+    };
     if (full) this._bindSettings();
   }
 
   set hass(hass) {
+    const old = this._hass;
     this._hass = hass;
+    // Home Assistant meldet jede Änderung im ganzen Haus
+    const ids = Object.values(this._phone?.entities ?? {});
+    if (old && old.connected === hass.connected && old.themes === hass.themes && ids.every((id) => old.states[id] === hass.states[id])) return;
     this._render();
+  }
+
+  /** Alle Babyphones der Seite, zum Umschalten */
+  set phones({ views, choose, menu }) {
+    this.$(".toggle").hidden = !menu;
+    this.$(".top").classList.toggle("menu", menu);
+    this._views = views;
+    this._choose = choose;
+    this._update();
   }
 
   connectedCallback() {
     player.addEventListener("change", this._update);
     player.views.add(this);
-    this._timer = setInterval(this._update, 20000); // "vor 3 Minuten"
+    this._tick();
+    this._timer = setInterval(() => this._tick(), 1000);
+    this._size = new ResizeObserver(() => this._paint());
+    this._size.observe(this.$(".scene"));
+    this._loadTrail();
   }
 
   disconnectedCallback() {
     player.removeEventListener("change", this._update);
     clearInterval(this._timer);
+    this._size?.disconnect();
     player.release(this);
   }
 
@@ -326,7 +513,7 @@ class BabyphoneView extends HTMLElement {
     const on = (role, event, run) => {
       const row = this.$(`[data-role=${role}]`);
       row.hidden = !id[role];
-      const el = row.querySelector("select, input");
+      const el = row.querySelector("input");
       if (event) (el ?? row)[event] = async (e) => {
         this._held.add(role);
         const ok = await this._try(".action", () => run(e.target));
@@ -336,10 +523,11 @@ class BabyphoneView extends HTMLElement {
       // Beim Ziehen nicht dazwischenfunken
       if (el?.type === "range") el.oninput = () => {
         this._held.add(role);
+        fill(el);
         row.querySelector(".value").textContent = `${Number(el.value)} dB`;
       };
     };
-    on("sensitivity", "onchange", (el) => this._call("select", "select_option", { entity_id: id.sensitivity, option: el.value }));
+    on("sensitivity");
     on("threshold", "onchange", (el) => this._call("number", "set_value", { entity_id: id.threshold, value: Number(el.value) }));
     for (const role of ["gate", "bluetooth"])
       on(role, "onchange", (el) => this._call("switch", el.checked ? "turn_on" : "turn_off", { entity_id: id[role] }));
@@ -365,6 +553,10 @@ class BabyphoneView extends HTMLElement {
       });
     };
     this.$(".connection").hidden = !id.bluetooth && !id.wifi && !actions.wlan_hinzufuegen;
+    this.$(".more").onclick = () => {
+      this._all = true;
+      this._loadHistory();
+    };
   }
 
   async _try(note, run) {
@@ -378,52 +570,206 @@ class BabyphoneView extends HTMLElement {
     }
   }
 
+  get _mine() {
+    return player.entryId === this._phone.entry_id;
+  }
+
+  get mood() {
+    const noise = this._state("noise");
+    if (!noise || this._hass.connected === false) return "lost";
+    if (this._mine) return "listening";
+    const last = this._state("reported");
+    if (last && Date.now() - Date.parse(last.state) < JUST) return "sound";
+    if (this._state("mic_fault")?.state === "on") return "mic";
+    return noise.state === "on" ? "sound" : "calm";
+  }
+
+  _text(mood) {
+    const noise = this._hass.states[this._phone.entities.noise];
+    const last = this._state("reported");
+    switch (mood) {
+      case "calm":
+        return since(Math.max(Date.parse(noise.last_changed), last ? Date.parse(last.state) : 0));
+      case "sound":
+        return last && Date.now() - Date.parse(last.state) < JUST ? "Gerade eben" : "Gerade ist es laut";
+      case "listening":
+        return player.status === "Live" ? "Live aus dem Zimmer" : player.status === "Zum Hören tippen" ? "Der Browser spielt den Ton erst nach einem Tipp ab." : player.status;
+      case "mic":
+        return "Das Babyphone ist da, hört aber nichts. Steck es einmal neu ein.";
+      default:
+        if (this._hass.connected === false) return "Home Assistant ist gerade nicht erreichbar.";
+        return noise ? `Seit ${clock(noise.last_changed)} Uhr kommt nichts an. Home Assistant sucht weiter.` : "Home Assistant sucht das Babyphone.";
+    }
+  }
+
   _render() {
     if (!this._phone) return;
-    const online = this._state("noise");
-    const loud = online?.state === "on";
-    const fault = this._state("mic_fault")?.state === "on";
-    const level = Math.round(this._state("level")?.state ?? 0);
-    const card = this.$(".status");
-    card.classList.toggle("loud", loud);
-    card.classList.toggle("fault", !online || fault);
-    this.$(".state").textContent = !online ? "Nicht erreichbar" : fault ? "Mikrofon ohne Ton" : loud ? `Geräusch, ${level} dB` : "Ruhig";
-    const last = this._state("reported");
-    const lastLevel = this._state("reported_level");
-    this.$(".last").textContent = last
-      ? `Zuletzt gemeldet ${ago(last.state)}${lastLevel ? `, ${Math.round(lastLevel.state)} dB` : ""}`
-      : "Noch kein Geräusch gemeldet";
-    const percent = (db) => `${Math.min(100, Math.max(0, ((db - 30) / 70) * 100))}%`;
-    this.$(".meter i").style.width = online ? percent(level) : "0";
-    const threshold = this._state("threshold");
-    this.$(".meter b").hidden = !threshold;
-    if (threshold) this.$(".meter b").style.left = percent(threshold.state);
+    const mood = this.mood;
+    const day = this._hass.themes?.darkMode === false;
+    const look = (this._look = LOOKS[mood === "calm" ? (day ? "day" : "night") : mood === "mic" ? "lost" : mood]);
+    for (const [name, key] of [["sky", "sky"], ["ink", "ink"], ["front", "front"], ["button", "button"], ["button-ink", "buttonInk"]])
+      this._page.style.setProperty(`--${name}`, look[key]);
+    // Nur bei Änderung schreiben, sonst liest der Screenreader es jedes Mal vor
+    const set = (selector, text) => {
+      const el = this.$(selector);
+      if (el.textContent !== text) el.textContent = text;
+    };
+    set(".title", TITLES[mood]);
+    set(".sub", this._text(mood));
+    const mic = mood === "listening" && this._state("mic_fault")?.state === "on";
+    const hint = mic ? "Mikrofon ohne Ton. Du hörst deshalb nichts aus dem Zimmer." : mood === "lost" ? "Steckt das Babyphone noch im Strom? Ist das WLAN zu Hause an?" : "";
+    set(".hint", hint);
+    this.$(".hint").hidden = !hint;
 
-    const mine = player.entryId === this._phone.entry_id;
     const button = this.$(".listen");
-    button.textContent = !mine ? "Mithören" : player.status === "Zum Hören tippen" ? player.status : "Mithören beenden";
-    button.disabled = !mine && !online;
-    this.$(".audio").textContent = mine && player.status !== "Zum Hören tippen" ? player.status : "";
-    this.$(".volume").hidden = !mine;
-    if (this._full) this._renderSettings(last);
+    set(".listen", !this._mine ? "Mithören" : player.status === "Zum Hören tippen" ? player.status : "Mithören beenden");
+    button.hidden = !this._mine && mood === "lost";
+    this.$(".volume").hidden = !this._mine;
+    this._renderPhones();
+    this._paint();
+    if (this._full) this._renderSettings(this._state("reported"));
+  }
+
+  _renderPhones() {
+    if (!this._views || this._views.length < 2 || this.hidden) return;
+    const moods = this._views.map((view) => view.mood);
+    const key = moods.join() + this._views.map((view) => view._phone.name);
+    const nav = this.$(".phones");
+    nav.hidden = false;
+    if (key === this._moods) return;
+    this._moods = key;
+    nav.replaceChildren(
+      ...this._views.map((view, i) => {
+        const button = make("button", { className: moods[i], onclick: () => this._choose(view) }, make("i", {}), view._phone.name);
+        button.setAttribute("aria-pressed", view === this);
+        button.setAttribute("aria-label", `${view._phone.name}, ${TITLES[moods[i]]}`);
+        return button;
+      }),
+    );
+  }
+
+  /** Jede Sekunde ein Wert für den vorderen Berg, auch wenn der Browser zwischendurch schlief */
+  _tick() {
+    if (!this._hass || !this._phone) return;
+    const now = Date.now();
+    const missed = Math.min(TRAIL, Math.max(1, Math.round((now - (this._ticked ?? now)) / 1000)));
+    this._ticked = now;
+    const level = Number(this._state("level")?.state ?? 30);
+    for (let i = 0; i < missed; i++) this._trail.push(level);
+    this._trail.splice(0, this._trail.length - TRAIL);
+    if (!this.hidden) this._render();
+  }
+
+  /** Die zwei Minuten vor dem Öffnen aus Home Assistant */
+  async _loadTrail() {
+    const id = this._phone?.entities.level;
+    if (!id || !this._hass) return;
+    const start = Date.now() - TRAIL * 1000;
+    try {
+      const { [id]: states = [] } = await this._hass.callWS({
+        type: "history/history_during_period", start_time: new Date(start).toISOString(), entity_ids: [id], minimal_response: true, no_attributes: true,
+      });
+      const old = [];
+      let at = 0;
+      let level = 34;
+      for (let i = 0; i < TRAIL; i++) {
+        while (at < states.length && (states[at].lc ?? states[at].lu) * 1000 <= start + i * 1000) level = Number(states[at++].s) || level;
+        old.push(level);
+      }
+      this._trail = [...old, ...this._trail].slice(-TRAIL);
+      this._paint();
+    } catch {
+      /* ohne Verlauf beginnt der Berg flach */
+    }
+  }
+
+  /** Himmel, Mond und Berge. Der vordere Berg ist die Lautstärke der letzten zwei Minuten. */
+  _paint() {
+    const look = this._look;
+    const { clientWidth: w, clientHeight: h } = this.$(".scene");
+    if (!look || !w || !h) return;
+    const mood = this.mood;
+    const small = !this._full;
+    const flat = mood === "lost" || mood === "mic";
+    const clamp = (db) => Math.max(30, Math.min(90, db));
+    // 30 dB liegen unten, je dB geht es 0,6 % der Höhe hinauf
+    const base = small ? (mood === "listening" ? 0.62 : 0.7) : 0.72; // in der Karte ist unten weniger Platz
+    const y = (db) => h * (base - (clamp(db) - 30) * 0.006);
+    const points = Math.max(31, Math.round(w / 13));
+    const far = Array.from({ length: points }, (_, i) => h * (base - 0.05 - 0.02 * Math.sin(i / 3.1) - 0.012 * Math.sin(i / 1.3 + 1)));
+    const trail = [...Array(TRAIL - this._trail.length).fill(34), ...this._trail];
+    const now = trail.at(-1);
+    // Rechts bleibt der letzte Wert bis zum Rand stehen
+    const front = flat ? Array.from({ length: points }, (_, i) => h * (base + 0.01 - 0.006 * Math.sin(i / 4))) : [...trail.slice(13), ...Array(13).fill(now)].map(y);
+
+    const r = small ? (w < 380 ? 34 : 44) : mood === "sound" ? 66 : w > 700 ? 96 : 84;
+    const mx = small ? w - ({ listening: 2 * r + 24, sound: 96 + r }[mood] ?? r + 34) : w * (w > 700 ? 0.68 : 0.41);
+    const my = small ? 82 : h * (flat ? 0.56 : w > 700 ? 0.34 : 0.45);
+    let art = "";
+    if (mood === "listening" && (!small || w >= 330))
+      for (const k of [1.31, 1.64, 1.98]) {
+        const R = r * k;
+        art += `<path d="M${mx + R * 0.81} ${my - R * 0.59}A${R} ${R} 0 0 1 ${mx + R * 0.81} ${my + R * 0.59}" fill="none" stroke="${look.moon}" stroke-width="${small ? 4 : 7}" stroke-linecap="round"/>`;
+      }
+    if (!small || (!flat && w >= 330)) {
+      if (flat) art += `<path d="${moonPath(mx, my, r)}" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 9"/>`;
+      else if (look === LOOKS.day) art += `<circle cx="${mx}" cy="${my}" r="${r}" fill="${look.moon}"/>`;
+      else art += `<path d="${moonPath(mx, my, r)}" fill="${look.moon}"/>`;
+    }
+    art += `<path d="${ridge(far, w, h)}" fill="${look.back}"/><path d="${ridge(front, w, h)}" fill="${look.front}"/>`;
+
+    const threshold = Number(this._state("threshold")?.state);
+    const scale = !flat && mood !== "listening";
+    const label = this.$(".label");
+    const db = this.$(".db");
+    label.hidden = !scale || small || !threshold;
+    db.hidden = !scale;
+    if (scale) {
+      if (threshold) {
+        art += `<path d="M0 ${y(threshold)}H${w}" stroke="${look.ink}" stroke-width="2" stroke-linecap="round" stroke-dasharray="1 7"/>`;
+        label.textContent = `Meldet ab ${threshold} dB`;
+        label.style.top = `${y(threshold) + 5}px`;
+      }
+      art += `<circle cx="${w - 38}" cy="${y(now)}" r="7" fill="${look.ink}" stroke="${look.sky}" stroke-width="2"/>`;
+      db.textContent = `${Math.round(now)} dB`;
+      // Über dem lautesten Wert darunter, damit der Berg die Zahl nicht verdeckt
+      const peak = Math.max(...trail.slice(-(13 + Math.ceil((110 / w) * TRAIL))));
+      db.style.top = `${Math.min(y(now), y(peak)) - 42}px`;
+    }
+    this.$(".art").innerHTML = art;
   }
 
   _renderSettings(last) {
     const each = (role, set) => {
       const row = this.$(`[data-role=${role}]`);
       const state = this._state(role);
-      const input = row.querySelector("select, input");
-      if (input) input.disabled = !state;
+      const input = row.querySelector("input");
+      if (role === "sensitivity") row.disabled = !state;
+      else if (input) input.disabled = !state;
       if (state && !this._held.has(role)) set(row, state, input);
     };
-    each("sensitivity", (_row, state, el) => {
-      const options = state.attributes.options ?? [];
-      if (el.options.length !== options.length) el.replaceChildren(...options.map((o) => new Option(o, o)));
-      el.value = state.state;
+    each("sensitivity", (row, state) => {
+      const options = (state.attributes.options ?? []).filter((o) => o !== OWN);
+      if (row.children.length !== options.length)
+        row.replaceChildren(
+          ...options.map((option) => {
+            const input = make("input", { type: "radio", name: "sensitivity", value: option });
+            input.onchange = async () => {
+              this._held.add("sensitivity");
+              const ok = await this._try(".action", () =>
+                this._call("select", "select_option", { entity_id: this._phone.entities.sensitivity, option }),
+              );
+              setTimeout(() => this._held.delete("sensitivity") && this._update(), ok ? 1500 : 0);
+            };
+            return make("label", { className: "choice" }, input, make("span", { textContent: option }), make("small", { textContent: LEVELS[option] ? `ab ${LEVELS[option]} dB` : "" }));
+          }),
+        );
+      for (const input of row.querySelectorAll("input")) input.checked = input.value === state.state;
     });
     each("threshold", (row, state, el) => {
       Object.assign(el, { min: state.attributes.min, max: state.attributes.max, step: state.attributes.step });
       el.value = state.state;
+      fill(el);
       row.querySelector(".value").textContent = `${Number(state.state)} dB`;
     });
     for (const role of ["gate", "bluetooth"]) each(role, (_row, state, el) => (el.checked = state.state === "on"));
@@ -438,9 +784,7 @@ class BabyphoneView extends HTMLElement {
           .split(", ")
           .filter((ssid) => ssid && ssid !== current)
           .map((ssid) => {
-            const row = Object.assign(document.createElement("div"), { className: "row" });
-            const name = Object.assign(document.createElement("span"), { textContent: ssid });
-            const remove = Object.assign(document.createElement("button"), { textContent: "Entfernen" });
+            const remove = make("button", { className: "pill slim", textContent: "Entfernen" });
             remove.setAttribute("aria-label", `${ssid} entfernen`);
             remove.hidden = !this._phone.actions.wlan_entfernen;
             remove.onclick = () =>
@@ -448,18 +792,18 @@ class BabyphoneView extends HTMLElement {
                 await this._call("esphome", this._phone.actions.wlan_entfernen, { ssid });
                 return `${ssid} entfernt.`;
               });
-            row.append(name, remove);
-            return row;
+            return make("div", { className: "row line" }, make("span", { textContent: ssid }), remove);
           }),
       );
     }
-    if (last?.state !== this._shownLast) {
+    if (last?.state !== this._shownLast || Date.now() - this._historyAt > 3e5) {
       this._shownLast = last?.state;
       this._loadHistory();
     }
   }
 
   async _loadHistory() {
+    this._historyAt = Date.now();
     const { reported, reported_level: level } = this._phone.entities;
     const last = this._state("reported")?.state;
     const lastLevel = this._state("reported_level")?.state;
@@ -467,7 +811,7 @@ class BabyphoneView extends HTMLElement {
     try {
       history = await this._hass.callWS({
         type: "history/history_during_period",
-        start_time: new Date(Date.now() - 864e5).toISOString(),
+        start_time: new Date(Date.now() - DAY).toISOString(),
         entity_ids: [reported, level].filter(Boolean),
         minimal_response: true,
         no_attributes: true,
@@ -478,32 +822,57 @@ class BabyphoneView extends HTMLElement {
     const levels = (history[level] ?? []).filter((x) => !isNaN(x.s));
     const seen = new Set();
     // Das neueste Geräusch steht erst nach ein paar Sekunden in der Datenbank
-    const rows = [...(history[reported] ?? []).map((x) => x.s), last ?? ""]
-      .filter((s) => Date.now() - Date.parse(s) < 864e5 && !seen.has(s) && seen.add(s))
+    const sounds = [...(history[reported] ?? []).map((x) => x.s), last ?? ""]
+      .filter((s) => Date.now() - Date.parse(s) < DAY && !seen.has(s) && seen.add(s))
       .reverse()
-      .slice(0, 20)
       .map((s) => {
-        const time = Date.parse(s) / 1000;
-        const db = s === last ? { s: lastLevel } : levels.filter((x) => (x.lc ?? x.lu) <= time + 1).pop();
-        const row = Object.assign(document.createElement("div"), { className: "log" });
-        row.append(
-          Object.assign(document.createElement("span"), {
-            textContent: new Date(s).toLocaleString("de", { weekday: "short", hour: "2-digit", minute: "2-digit" }),
-          }),
-          Object.assign(document.createElement("span"), { textContent: db && !isNaN(db.s) ? `${Math.round(db.s)} dB` : "" }),
-        );
-        return row;
+        const time = Date.parse(s);
+        const db = s === last ? lastLevel : levels.filter((x) => (x.lc ?? x.lu) <= time / 1000 + 1).pop()?.s;
+        return { time, db: db === undefined || isNaN(db) ? null : Math.round(db) };
       });
-    if (!rows.length) rows.push(Object.assign(document.createElement("div"), { className: "note", textContent: "Keine Geräusche gemeldet." }));
-    this.$(".history").replaceChildren(...rows);
+    const n = sounds.length;
+    this.$(".count").textContent = `${NUMBERS[n] ?? n} ${n < 2 ? "Geräusch" : "Geräusche"}`;
+    this.$(".from").textContent = `${clock(Date.now() - DAY)} Uhr`;
+    this._chart(sounds);
+    const today = new Date().toDateString();
+    const shown = this._all ? sounds : sounds.slice(0, 6);
+    this.$(".more").hidden = shown.length === n;
+    this.$(".history").replaceChildren(
+      ...shown.map(({ time, db }) =>
+        make(
+          "div",
+          { className: "log" },
+          make("b", { textContent: clock(time) }),
+          make("span", { textContent: new Date(time).toDateString() === today ? "Geräusch" : "Geräusch, gestern" }),
+          make("strong", { textContent: db === null ? "" : `${db} dB` }),
+        ),
+      ),
+    );
+  }
+
+  /** Jede Meldung ein Punkt über dem Tag, darunter ein Hügel so hoch, wie es laut war */
+  _chart(sounds) {
+    const svg = this.$(".chart");
+    const w = svg.clientWidth || 340;
+    const h = 130;
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    const start = Date.now() - DAY;
+    const x = (time) => ((time - start) / DAY) * w;
+    const y = (db) => h * (1 - (Math.min(90, Math.max(30, db)) - 24) / 68);
+    const heights = Array.from({ length: 91 }, (_, i) =>
+      y(sounds.reduce((top, s) => Math.max(top, 32 + ((s.db ?? 60) - 32) * Math.exp(-(((x(s.time) / w) * 90 - i) ** 2) / 3)), 32)),
+    );
+    const threshold = Number(this._state("threshold")?.state);
+    svg.innerHTML =
+      `<path d="${ridge(heights, w, h)}" fill="#fff" fill-opacity=".2"/>` +
+      (threshold ? `<path d="M0 ${y(threshold)}H${w}" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-dasharray="1 7"/>` : "") +
+      sounds.map((s) => `<circle cx="${Math.min(w - 8, Math.max(8, x(s.time)))}" cy="${y(s.db ?? 60)}" r="6" fill="${C.alarm}"/>`).join("");
   }
 }
 
-function ago(iso) {
-  const minutes = Math.floor((Date.now() - Date.parse(iso)) / 60000);
-  if (minutes < 1) return "gerade eben";
-  if (minutes < 60) return minutes === 1 ? "vor 1 Minute" : `vor ${minutes} Minuten`;
-  return new Date(iso).toLocaleString("de", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+/** Füllt den Regler links vom Knopf */
+function fill(range) {
+  range.style.setProperty("--fill", `${((range.value - range.min) / (range.max - range.min)) * 100}%`);
 }
 
 /** Lädt die Babyphones und zeigt sie an, sobald Home Assistant bereit ist */
@@ -564,7 +933,7 @@ class BabyphoneCard extends BabyphoneBase {
     return this;
   }
   getCardSize() {
-    return 4;
+    return 6;
   }
   static getStubConfig() {
     return {};
@@ -575,25 +944,39 @@ class BabyphonePanel extends BabyphoneBase {
   _full = true;
   constructor() {
     super();
-    this.attachShadow({ mode: "open" }).innerHTML = `<style>
-      :host { display: block; min-height: 100%; background: var(--primary-background-color); color: var(--primary-text-color); }
-      header { display: flex; align-items: center; height: 56px; padding: 0 4px; position: sticky; top: 0; z-index: 1;
-        background: var(--app-header-background-color, var(--primary-color)); color: var(--app-header-text-color, #fff);
-        padding-top: env(safe-area-inset-top); }
-      header button { font: inherit; background: none; border: 0; color: inherit; width: 48px; height: 48px; cursor: pointer; }
-      h1 { font-size: 1.25rem; font-weight: 400; margin: 0 8px; }
-      main { max-width: 520px; margin: 0 auto; padding: 12px; }
-    </style>
-    <header><button aria-label="Menü"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button><h1>Babyphone</h1></header>
-    <main></main>`;
-    this.shadowRoot.querySelector("button").onclick = () =>
-      this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }));
+    this.attachShadow({ mode: "open" }).innerHTML = `<style>:host { display: block; min-height: 100%; background: ${C.night}; color: #fff; }</style><main></main>`;
+  }
+  set narrow(narrow) {
+    this._narrow = narrow;
+    this._show();
+  }
+  set hass(hass) {
+    super.hass = hass;
+    if (this._docked !== hass.dockedSidebar) {
+      this._docked = hass.dockedSidebar;
+      this._show();
+    }
   }
   _pick(phones) {
     return phones;
   }
   _root() {
     return this.shadowRoot.querySelector("main");
+  }
+  /** Zeigt eins, die anderen laufen verborgen weiter und stehen oben zur Auswahl */
+  _show(entryId = this._entryId ?? localStorage.getItem(PHONE_KEY)) {
+    const views = this._views;
+    if (!views.length) return;
+    this._entryId = entryId;
+    const wanted = views.find((view) => view.entryId === entryId) ?? views[0];
+    const choose = (view) => {
+      localStorage.setItem(PHONE_KEY, view.entryId);
+      this._show(view.entryId);
+    };
+    for (const view of views) {
+      view.hidden = view !== wanted;
+      view.phones = { views, choose, menu: Boolean(this._narrow) || this._docked === "always_hidden" };
+    }
   }
   connectedCallback() {
     super.connectedCallback();
@@ -606,11 +989,13 @@ class BabyphonePanel extends BabyphoneBase {
   }
   /** Aus der Mitteilung geöffnet: gleich mit dem Babyphone verbinden, das sich gemeldet hat */
   _ready(phones) {
+    this._show();
     const wanted = new URLSearchParams(location.search).get("hoeren");
     if (!wanted || !phones.length || location.pathname !== "/babyphone") return;
     const phone = phones.find((p) => p.entry_id === wanted);
     // Adresse aufräumen, damit die nächste Mitteilung wieder wirkt
     history.replaceState(history.state, "", location.pathname);
+    if (phone) this._show(phone.entry_id);
     if (phone && player.entryId !== phone.entry_id) player.start(this._hass, phone.entry_id);
   }
 }
