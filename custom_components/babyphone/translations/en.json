@@ -1,0 +1,47 @@
+{
+  "title": "Babyphone",
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Set up baby monitor",
+        "description": "You can change everything later.",
+        "data": {
+          "device_id": "Baby monitor",
+          "phones": "Phones",
+          "noise": "Notify on noise",
+          "fault": "Warn about faults"
+        },
+        "data_description": {
+          "phones": "Phones with the Home Assistant app. Each selected phone gets notifications.",
+          "noise": "At once and then every minute while it stays loud. Tap “Verstanden” to stop.",
+          "fault": "When the baby monitor cannot be reached or the microphone delivers no sound."
+        }
+      },
+      "esphome": {
+        "title": "Add it to ESPHome first",
+        "description": "Add the baby monitor with ESPHome under Devices & services first. Then continue here."
+      }
+    },
+    "abort": {
+      "already_configured": "This baby monitor is already set up.",
+      "no_babyphone": "No baby monitor found. Add it with ESPHome first."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "phones": "Phones",
+          "noise": "Notify on noise",
+          "fault": "Warn about faults"
+        },
+        "data_description": {
+          "phones": "Phones with the Home Assistant app. Each selected phone gets notifications.",
+          "noise": "At once and then every minute while it stays loud. Tap “Verstanden” to stop.",
+          "fault": "When the baby monitor cannot be reached or the microphone delivers no sound."
+        }
+      }
+    }
+  }
+}
