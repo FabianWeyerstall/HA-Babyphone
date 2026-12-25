@@ -51,6 +51,8 @@ class Audio:
 
     @callback
     def close(self) -> None:
+        """Wer noch zuhört, erfährt es und meldet sich neu an."""
+        self._send({"problem": "Verbinde neu …", "ended": True})
         if self._task:
             self._task.cancel()
             self._task = None
@@ -91,6 +93,9 @@ class Audio:
             except Problem as err:
                 problem = str(err)
             except (aiohttp.ClientError, TimeoutError, asyncio.IncompleteReadError):
+                problem = "Der Ton kommt nicht an."
+            except Exception:  # Kein Fehler darf das Mithören beenden
+                _LOGGER.exception("Unerwarteter Fehler beim Mithören")
                 problem = "Der Ton kommt nicht an."
             self._send({"problem": problem})
             await asyncio.sleep(2)

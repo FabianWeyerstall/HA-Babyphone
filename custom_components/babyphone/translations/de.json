@@ -26,6 +26,9 @@
     "abort": {
       "already_configured": "Dieses Babyphone ist schon eingerichtet.",
       "no_babyphone": "Kein Babyphone gefunden. Füge es zuerst mit ESPHome hinzu."
+    },
+    "error": {
+      "no_push": "Mindestens ein Handy kann keine Mitteilungen bekommen. Erlaube sie in der Home-Assistant-App. Heißen zwei Handys gleich, gib einem in der App einen anderen Gerätenamen."
     }
   },
   "options": {
@@ -42,6 +45,15 @@
           "fault": "Wenn das Babyphone nicht erreichbar ist oder das Mikrofon keinen Ton liefert."
         }
       }
+    },
+    "error": {
+      "no_push": "Mindestens ein Handy kann keine Mitteilungen bekommen. Erlaube sie in der Home-Assistant-App. Heißen zwei Handys gleich, gib einem in der App einen anderen Gerätenamen."
+    }
+  },
+  "issues": {
+    "no_push": {
+      "title": "Babyphone: Handy bekommt keine Alarme",
+      "description": "Diese Handys bekommen keine Alarme: {phones}. Erlaube Mitteilungen in der Home-Assistant-App. Heißen zwei Handys gleich, gib einem in der App einen anderen Gerätenamen. Starte Home Assistant danach neu."
     }
   }
 }

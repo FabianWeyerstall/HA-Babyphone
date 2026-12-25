@@ -11,13 +11,13 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
-from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers import config_validation as cv, device_registry as dr, issue_registry as ir
 from homeassistant.helpers.event import async_track_entity_registry_updated_event
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from .alarm import Alarm
+from .alarm import Alarm, notify_service
 from .audio import Audio
 from .const import CONF_DEVICE, CONF_FAULT, CONF_NOISE, CONF_PHONES, DOMAIN, PANEL
 from .device import action, entities
@@ -34,6 +34,12 @@ class Babyphone:
 
 
 type BabyphoneEntry = ConfigEntry[Babyphone]
+
+
+@callback
+def _name(hass: HomeAssistant, entry: ConfigEntry) -> str:
+    device = dr.async_get(hass).async_get(entry.data[CONF_DEVICE])
+    return (device.name_by_user or device.name or entry.title) if device else entry.title
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -69,8 +75,32 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
 
     @callback
     def start_alarms(_hass: HomeAssistant) -> None:
+        silent = [p for p in entry.options[CONF_PHONES] if notify_service(hass, p) is None]
+        if silent:
+            devices = [dr.async_get(hass).async_get(p) for p in silent]
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                f"no_push_{entry.entry_id}",
+                is_fixable=False,
+                severity=ir.IssueSeverity.ERROR,
+                translation_key="no_push",
+                translation_placeholders={
+                    "phones": ", ".join((d.name_by_user or d.name or "?") if d else "?" for d in devices)
+                },
+            )
+        else:
+            ir.async_delete_issue(hass, DOMAIN, f"no_push_{entry.entry_id}")
         entry.runtime_data.alarms = [
-            Alarm(hass, found, phone, entry.options[CONF_NOISE], entry.options[CONF_FAULT])
+            Alarm(
+                hass,
+                entry.entry_id,
+                _name(hass, entry),
+                found,
+                phone,
+                entry.options[CONF_NOISE],
+                entry.options[CONF_FAULT],
+            )
             for phone in entry.options[CONF_PHONES]
         ]
 
@@ -100,15 +130,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool
 @websocket_api.websocket_command({vol.Required("type"): "babyphone/list"})
 def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Alle Babyphones mit ihren Entitäten, für Mithör-Seite und Karte."""
-    devices = dr.async_get(hass)
     connection.send_result(
         msg["id"],
         [
             {
                 "entry_id": entry.entry_id,
-                "name": (device.name_by_user or device.name)
-                if (device := devices.async_get(entry.data[CONF_DEVICE]))
-                else entry.title,
+                "name": _name(hass, entry),
                 "entities": entities(hass, entry.data[CONF_DEVICE]),
                 "actions": {
                     name: action(hass, entry.data[CONF_DEVICE], name)

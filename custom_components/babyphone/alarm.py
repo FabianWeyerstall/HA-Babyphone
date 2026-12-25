@@ -7,7 +7,6 @@ import logging
 from homeassistant.components.mobile_app.util import get_notify_service, webhook_id_from_device_id
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .const import PANEL
@@ -15,6 +14,11 @@ from .const import PANEL
 _LOGGER = logging.getLogger(__name__)
 
 REPEAT = 60
+# Die Home-Assistant-App erlaubt 500 Mitteilungen am Tag. Eine Störung darf sie nicht aufbrauchen.
+FAULT_FAST = 5  # so oft jede Minute, danach seltener
+FAULT_SLOW = 900
+RETRY = 10
+RETRIES = 5
 # Beim Start von Home Assistant und nach kurzen Aussetzern verbindet sich das Babyphone von selbst wieder
 OFFLINE_AFTER = 15
 SETTLE = 2  # beim Wiederkommen melden sich die Sensoren nacheinander
@@ -25,13 +29,32 @@ FAULTS = {
 }
 
 
+@callback
+def notify_service(hass: HomeAssistant, phone: str) -> str | None:
+    """None, wenn das Handy keine Mitteilungen bekommen kann oder ein anderes denselben Namen hat."""
+    try:
+        webhook = webhook_id_from_device_id(hass, phone)
+        return get_notify_service(hass, webhook) if webhook else None
+    except KeyError:  # mobile_app ist noch nicht oder nicht mehr geladen
+        return None
+
+
 class Alarm:
     """Alarme für ein iPhone. Jedes hat seine eigenen, damit ein Problem mit einem das andere nicht stört."""
 
     def __init__(
-        self, hass: HomeAssistant, entities: dict[str, str], phone: str, noise: bool, fault: bool
+        self,
+        hass: HomeAssistant,
+        entry_id: str,
+        name: str,
+        entities: dict[str, str],
+        phone: str,
+        noise: bool,
+        fault: bool,
     ) -> None:
         self._hass = hass
+        self._entry_id = entry_id
+        self._name = name
         self._entities = entities
         self._phone = phone
         self._changed = asyncio.Event()
@@ -103,7 +126,12 @@ class Alarm:
             self._confirmed.discard("NOISE")
             while self._loud():
                 await asyncio.sleep(0.5)  # die Lautstärke kommt kurz nach dem Geräusch
-                await self._notify("NOISE", "Babyphone", f"Geräusch{self._level()}", listen=True)
+                message = f"Geräusch{self._level()}"
+                for _ in range(RETRIES):
+                    # Auch wenn es schon wieder ruhig ist: Das Geräusch soll nicht untergehen
+                    if await self._notify("NOISE", self._name, message, listen=True):
+                        break
+                    await asyncio.sleep(RETRY)
                 await self._wait(lambda: "NOISE" in self._confirmed or not self._loud(), REPEAT)
                 if "NOISE" in self._confirmed:
                     await self._wait(lambda: not self._loud())
@@ -114,38 +142,45 @@ class Alarm:
             settle = OFFLINE_AFTER if self._fault() == "offline" else SETTLE
             if await self._wait(lambda: self._fault() is None, settle):
                 continue
+            sent = 0
             while fault := self._fault():
                 self._confirmed.discard("FAULT")
-                await self._notify("FAULT", "Babyphone gestört", FAULTS[fault])
+                await self._notify("FAULT", f"{self._name} gestört", FAULTS[fault])
+                sent += 1
                 # "Verstanden" gilt nur, solange dieselbe Störung anhält
+                pause = REPEAT if sent < FAULT_FAST else FAULT_SLOW
                 changed = lambda fault=fault: self._fault() != fault  # noqa: E731
-                await self._wait(lambda: "FAULT" in self._confirmed or changed(), REPEAT)
+                await self._wait(lambda: "FAULT" in self._confirmed or changed(), pause)
                 if "FAULT" in self._confirmed:
                     await self._wait(changed)
                 if changed():
+                    sent = 0
                     await asyncio.sleep(SETTLE)
-            await self._notify("FAULT", "Babyphone", "Das Babyphone läuft wieder.", quiet=True)
+            await self._notify("FAULT", self._name, "Das Babyphone läuft wieder.", quiet=True)
 
     async def _notify(
         self, kind: str, title: str, message: str, *, listen: bool = False, quiet: bool = False
-    ) -> None:
+    ) -> bool:
+        """False, wenn sicher nichts ankam. Fehler von Apple oder Google behält mobile_app für sich."""
         button = self._button(kind)
-        data: dict = {"tag": button, "url": f"/{PANEL}"}
+        page = f"/{PANEL}?hoeren={self._entry_id}" if listen else f"/{PANEL}"
+        # url gilt fürs iPhone, clickAction, ttl und priority für Android
+        data: dict = {"tag": button, "url": page, "clickAction": page}
         if quiet:
             data["push"] = {"interruption-level": "passive"}
         else:
+            data |= {"ttl": 0, "priority": "high"}
             data["actions"] = [{"action": button, "title": "Verstanden"}]
         if listen:
-            data["url"] = f"/{PANEL}?hoeren=1"
-            data["actions"].insert(0, {"action": "URI", "title": "Mithören", "uri": data["url"]})
-        webhook = webhook_id_from_device_id(self._hass, self._phone)
-        service = get_notify_service(self._hass, webhook) if webhook else None
-        if service is None:
-            _LOGGER.error("Keine Mitteilung möglich: Das iPhone ist in Home Assistant nicht mehr angemeldet")
-            return
+            data["actions"].insert(0, {"action": "URI", "title": "Mithören", "uri": page})
+        if (service := notify_service(self._hass, self._phone)) is None:
+            _LOGGER.error("Keine Mitteilung möglich: Das Handy ist nicht für Mitteilungen angemeldet")
+            return False
         try:
             await self._hass.services.async_call(
                 "notify", service, {"title": title, "message": message, "data": data}, blocking=True
             )
-        except HomeAssistantError as err:
-            _LOGGER.error("Mitteilung nicht gesendet, nächster Versuch in einer Minute: %s", err)
+        except Exception:  # Kein Fehler darf die Überwachung beenden
+            _LOGGER.exception("Mitteilung nicht gesendet")
+            return False
+        return True
