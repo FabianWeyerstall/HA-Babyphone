@@ -4,6 +4,7 @@ import asyncio
 from base64 import b64encode
 from collections.abc import Callable
 import logging
+from struct import unpack
 
 import aiohttp
 
@@ -16,14 +17,39 @@ from .device import action
 _LOGGER = logging.getLogger(__name__)
 
 RATE = 16000
-CHUNK = RATE * 2 // 10  # 100 ms, 16 bit mono
-WAV_HEADER = 44
+# Ab Firmware 4.2.0 schickt das Babyphone auf Wunsch verdichteten Ton (IMA-ADPCM), ältere bleiben bei PCM
+PCM, ADPCM = 1, 0x11
+ADPCM_BLOCK = 256
+ADPCM_SAMPLES = 505
 MEASURE = 10  # So viele Sekunden lang wird gezählt, wie viel vom Ton ankommt
 RENEW = 45  # Das Babyphone schließt den Ton 90 s nach der letzten Anfrage
 
 
 class Problem(Exception):
     """Der Ton geht gerade nicht. Der Text ist für die Mithör-Seite."""
+
+
+async def _format(content: aiohttp.StreamReader) -> tuple[str, int, float]:
+    """Liest den WAV-Kopf. Ergibt die Art des Tons, die Größe eines Stücks und dessen Dauer, etwa 100 ms."""
+    if (await content.readexactly(12))[8:] != b"WAVE":
+        raise Problem("Das Babyphone schickt keinen Ton.")
+    fmt = b""
+    while True:
+        name, length = unpack("<4sI", await content.readexactly(8))
+        if name == b"data":
+            break
+        if length > 1024:
+            raise Problem("Das Babyphone schickt keinen Ton.")
+        body = await content.readexactly(length)
+        if name == b"fmt ":
+            fmt = body
+    if len(fmt) >= 16:
+        code, channels, rate, _, block, _ = unpack("<HHIIHH", fmt[:16])
+        if code == PCM and (channels, rate, block) == (1, RATE, 2):
+            return "pcm", RATE // 10 * block, 0.1
+        if code == ADPCM and (channels, rate, block) == (1, RATE, ADPCM_BLOCK):
+            return "adpcm", 3 * ADPCM_BLOCK, 3 * ADPCM_SAMPLES / RATE
+    raise Problem("Diese Integration ist zu alt für das Babyphone. Bitte in HACS aktualisieren.")
 
 
 class Audio:
@@ -103,23 +129,25 @@ class Audio:
 
     async def _stream(self, url: str) -> None:
         timeout = aiohttp.ClientTimeout(total=None, sock_connect=5, sock_read=5)
-        async with async_get_clientsession(self._hass).get(url, timeout=timeout) as response:
+        async with async_get_clientsession(self._hass).get(
+            f"{url}&format=adpcm", timeout=timeout
+        ) as response:
             if response.status == 503:
                 raise Problem("Alle Plätze zum Mithören sind belegt. Hört gerade die App oder die Elternstation mit?")
             if response.status != 200:
                 raise Problem("Das Babyphone hat den Ton abgelehnt.")
-            await response.content.readexactly(WAV_HEADER)
+            kind, size, seconds = await _format(response.content)
             renew = self._hass.async_create_background_task(self._renew(), "babyphone audio renew")
             clock = self._hass.loop.time
             start, received = clock(), 0
             try:
                 while True:
-                    chunk = await response.content.readexactly(CHUNK)
-                    self._send({"pcm": b64encode(chunk).decode()})
-                    received += len(chunk)
+                    chunk = await response.content.readexactly(size)
+                    self._send({kind: b64encode(chunk).decode()})
+                    received += seconds
                     if (elapsed := clock() - start) >= MEASURE:
                         # Ist das WLAN zu langsam, verwirft das Babyphone Ton
-                        rate = min(100, round(100 * received / (elapsed * RATE * 2)))
+                        rate = min(100, round(100 * received / elapsed))
                         self._send({"rate": rate})
                         if rate < 95:
                             _LOGGER.warning("Vom Babyphone kommen nur %s %% des Tons an", rate)

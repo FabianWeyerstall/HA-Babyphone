@@ -154,13 +154,21 @@ def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
 
 @callback
 @websocket_api.websocket_command(
-    {vol.Required("type"): "babyphone/listen", vol.Required("entry_id"): str}
+    {
+        vol.Required("type"): "babyphone/listen",
+        vol.Required("entry_id"): str,
+        vol.Optional("adpcm", default=False): bool,
+    }
 )
 def ws_listen(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Live-Ton, geht über die angemeldete Verbindung von Home Assistant."""
     entry = hass.config_entries.async_get_entry(msg["entry_id"])
     if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Babyphone nicht gefunden")
+        return
+
+    if not msg["adpcm"]:  # noch die Seite von vor dem Update
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_SUPPORTED, "Bitte lade die Seite neu.")
         return
 
     @callback
