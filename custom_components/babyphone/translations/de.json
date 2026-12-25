@@ -54,6 +54,10 @@
     "no_push": {
       "title": "Babyphone: Handy bekommt keine Alarme",
       "description": "Diese Handys bekommen keine Alarme: {phones}. Erlaube Mitteilungen in der Home-Assistant-App. Heißen zwei Handys gleich, gib einem in der App einen anderen Gerätenamen. Starte Home Assistant danach neu."
+    },
+    "push_failed": {
+      "title": "Babyphone: Mitteilungen kommen nicht an",
+      "description": "Das Handy {phone} hat die letzte Mitteilung nicht bekommen. Der Hinweis verschwindet, sobald wieder eine ankommt. Grund: {problem}"
     }
   },
   "entity": {

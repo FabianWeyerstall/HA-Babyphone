@@ -6,6 +6,7 @@ const MAX_LEAD = 3;
 const SILENCE = 2500; // ms ohne Ton, ab dann ist es nicht mehr "Live"
 const RETRY = 8000; // ms ohne jede Nachricht, dann neu anmelden
 const GAIN_KEY = "babyphone-gain";
+const SUSPEND_KEY = "babyphone-suspend"; // steht da, solange Home Assistant den Tab offen halten soll
 const PHONE_KEY = "babyphone-phone"; // zuletzt gewählt
 
 const ADPCM_BLOCK = 256;
@@ -38,6 +39,11 @@ function decodeAdpcm(bytes) {
   return out;
 }
 
+/** Einstellung "Verbindung automatisch schließen" im Profil von Home Assistant */
+function suspendWhenHidden(suspend) {
+  document.querySelector("home-assistant")?.dispatchEvent(new CustomEvent("hass-suspend-when-hidden", { detail: { suspend } }));
+}
+
 /** Spielt den Ton, den Home Assistant vom Babyphone weiterreicht. Einer für alle Karten der Seite. */
 class Player extends EventTarget {
   entryId = null; // hört gerade dieses Babyphone
@@ -52,8 +58,14 @@ class Player extends EventTarget {
   }
 
   async start(hass, entryId) {
+    const held = localStorage.getItem(SUSPEND_KEY); // Wechsel von einem Babyphone zum anderen
     this.stop();
     this.entryId = entryId;
+    // Sonst schließt Home Assistant einen verborgenen Tab nach 5 Minuten, und der Ton endet unbemerkt
+    if (held || hass.suspendWhenHidden !== false) {
+      localStorage.setItem(SUSPEND_KEY, "1");
+      suspendWhenHidden(false);
+    }
     this._set("Verbinde …");
     // Sonst bleibt das iPhone stumm, wenn der Stummschalter an ist
     if (navigator.audioSession) navigator.audioSession.type = "playback";
@@ -110,11 +122,19 @@ class Player extends EventTarget {
 
   stop() {
     clearInterval(this._watch);
+    this.restore();
     this._unsubscribe?.();
     this._ctx?.close();
     this._unsubscribe = this._ctx = this._attempt = this.entryId = null;
     this._data = false;
     this._set("");
+  }
+
+  /** Stellt die Einstellung wieder her, auch wenn der Tab beim letzten Mithören einfach geschlossen wurde */
+  restore() {
+    if (!localStorage.getItem(SUSPEND_KEY)) return;
+    localStorage.removeItem(SUSPEND_KEY);
+    suspendWhenHidden(true);
   }
 
   /** Hört auf, wenn die Ansicht verschwindet. Startet Home Assistant gerade neu, kommt sie gleich wieder. */
@@ -221,7 +241,8 @@ const STYLE = `
   .full { min-height: 100%; }
   .scene { position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--sky); color: var(--ink);
     transition: background .35s, color .35s; }
-  .full .scene { height: calc(100vh - 28px); height: calc(100dvh - 28px); min-height: 540px; max-height: 860px; padding-top: env(safe-area-inset-top); }
+  .full .scene { height: calc(100vh - 28px); height: calc(100dvh - 28px); min-height: 540px; max-height: 860px; box-sizing: border-box; }
+  .full .scene { padding: var(--inset-top) var(--inset-right) 0 var(--inset-left); }
   .small .scene { height: 366px; }
   .art { position: absolute; inset: 0; width: 100%; height: 100%; }
   .art path, .art circle { transition: fill .35s; }
@@ -270,7 +291,7 @@ const STYLE = `
   .notify:focus-visible { outline-color: #fff; }
   .volume { display: flex; align-items: center; gap: 14px; padding: 0 6px 6px; min-height: 44px; font-size: 16px; font-weight: 700; }
 
-  .ground { display: grid; gap: 44px; max-width: 1080px; margin: 0 auto; padding: 36px 24px calc(48px + env(safe-area-inset-bottom)); box-sizing: border-box; }
+  .ground { display: grid; gap: 44px; max-width: 1080px; margin: 0 auto; padding: 36px 24px calc(48px + var(--inset-bottom)); box-sizing: border-box; }
   section { min-width: 0; scroll-margin-top: 24px; }
   h2 { margin: 0 0 6px; font-size: 34px; line-height: 1.05; font-weight: 700; letter-spacing: -.02em; }
   h3 { margin: 28px 0 8px; font-size: 20px; font-weight: 700; }
@@ -336,7 +357,7 @@ const SCENE = `
     <div class="top"></div>
     <nav class="phones" aria-label="Babyphone wählen" hidden></nav>
     <div class="head">
-      <h1 class="title" role="status"></h1><p class="sub"></p><p class="hint" hidden></p>
+      <div role="status"><h1 class="title"></h1></div><p class="sub"></p><p class="hint" hidden></p>
     </div>
     <div class="label" hidden></div><div class="db" hidden></div>
     <div class="controls">
@@ -475,6 +496,13 @@ class BabyphoneView extends HTMLElement {
     this._render();
   }
 
+  /** So viele Handys bekommen gerade keine Mitteilung */
+  set silent(count) {
+    if (this._phone.silent === count) return;
+    this._phone.silent = count;
+    this._update();
+  }
+
   /** Alle Babyphones der Seite, zum Umschalten */
   set phones({ views, choose, menu }) {
     this.$(".toggle").hidden = !menu;
@@ -536,6 +564,9 @@ class BabyphoneView extends HTMLElement {
         fill(el);
         row.querySelector(".value").textContent = `${Number(el.value)} dB`;
       };
+      // Zurück auf den alten Wert gezogen: Dann kommt kein "change"
+      if (el?.type === "range") el.onpointerup = el.onblur = () =>
+        setTimeout(() => Number(el.value) === Number(this._state(role)?.state) && this._held.delete(role) && this._update());
     };
     on("sensitivity");
     on("threshold", "onchange", (el) => this._call("number", "set_value", { entity_id: id.threshold, value: Number(el.value) }));
@@ -603,6 +634,7 @@ class BabyphoneView extends HTMLElement {
       case "sound":
         return last && Date.now() - Date.parse(last.state) < JUST ? "Gerade eben" : "Gerade ist es laut";
       case "listening":
+        if (player.status.startsWith("Verbinde")) return "Der Ton kommt gleich.";
         return player.status === "Live" ? "Live aus dem Zimmer" : player.status === "Zum Hören tippen" ? "Der Browser spielt den Ton erst nach einem Tipp ab." : player.status;
       case "mic":
         return "Das Babyphone ist da, hört aber nichts. Steck es einmal neu ein.";
@@ -624,12 +656,15 @@ class BabyphoneView extends HTMLElement {
       const el = this.$(selector);
       if (el.textContent !== text) el.textContent = text;
     };
-    set(".title", TITLES[mood]);
+    const heard = mood !== "listening" || player.status.startsWith("Live");
+    set(".title", heard ? TITLES[mood] : player.status.startsWith("Verbinde") ? "Verbinde …" : "Noch kein Ton");
     set(".sub", this._text(mood));
     const mic = mood === "listening" && this._state("mic_fault")?.state === "on";
     const silent = !this._phone.phones
       ? `Kein Handy ausgewählt.${this._full ? " Du bekommst keine Mitteilungen." : ""}`
-      : this._state("notify")?.state === "off" && `${this._full ? "Mitteilungen sind aus. " : ""}Du wirst nicht gewarnt.`;
+      : this._state("notify")?.state === "off" 
+        ? `${this._full ? "Mitteilungen sind aus. " : ""}Du wirst nicht gewarnt.`
+        : this._phone.silent && (this._phone.phones === 1 ? "Mitteilungen kommen auf dem Handy nicht an." : "Mitteilungen kommen nicht auf allen Handys an.");
     const hint = silent ||
       (mic ? "Mikrofon ohne Ton. Du hörst deshalb nichts aus dem Zimmer." : mood === "lost" ? "Steckt das Babyphone noch im Strom? Ist das WLAN zu Hause an?" : "");
     set(".hint", hint);
@@ -659,14 +694,17 @@ class BabyphoneView extends HTMLElement {
     nav.hidden = false;
     if (key === this._moods) return;
     this._moods = key;
-    nav.replaceChildren(
-      ...this._views.map((view, i) => {
-        const button = make("button", { className: moods[i], onclick: () => this._choose(view) }, make("i", {}), view._phone.name);
-        button.setAttribute("aria-pressed", view === this);
-        button.setAttribute("aria-label", `${view._phone.name}, ${TITLES[moods[i]]}`);
-        return button;
-      }),
-    );
+    // Knöpfe behalten, sonst verliert die Tastatur den Fokus
+    if (nav.children.length !== this._views.length)
+      nav.replaceChildren(...this._views.map((view) => make("button", {}, make("i", {}), make("span", { textContent: view._phone.name }))));
+    this._views.forEach((view, i) => {
+      const button = nav.children[i];
+      button.className = moods[i];
+      button.onclick = () => this._choose(view);
+      button.lastChild.textContent = view._phone.name;
+      button.setAttribute("aria-pressed", view === this);
+      button.setAttribute("aria-label", `${view._phone.name}, ${TITLES[moods[i]]}`);
+    });
   }
 
   /** Jede Sekunde ein Wert für den vorderen Berg, auch wenn der Browser zwischendurch schlief */
@@ -913,6 +951,7 @@ class BabyphoneBase extends HTMLElement {
     this._hass = hass;
     if (!this._loaded) {
       this._loaded = true;
+      if (!player.entryId) player.restore();
       this._load();
     }
     for (const view of this._views) view.hass = hass;
@@ -926,7 +965,9 @@ class BabyphoneBase extends HTMLElement {
       if (this._views.length) return; // Home Assistant ist kurz weg, die Anzeige bleibt
     }
     const wanted = this._pick(phones);
-    const key = JSON.stringify(wanted);
+    // Ob Mitteilungen ankommen, ändert sich im Betrieb. Dafür wird nichts umgebaut.
+    const key = JSON.stringify(wanted, (name, value) => (name === "silent" ? undefined : value));
+    if (key === this._shown) wanted.forEach((phone, i) => (this._views[i].silent = phone.silent));
     // Während jemand zuhört, nichts umbauen
     if (key === this._shown || (this._views.length && player.entryId)) return;
     this._shown = key;
@@ -948,7 +989,13 @@ class BabyphoneCard extends BabyphoneBase {
     this._config = config;
   }
   _pick(phones) {
-    return this._config.name ? phones.filter((p) => p.name === this._config.name) : phones.slice(0, 1);
+    const { name } = this._config;
+    if (!name) return phones.slice(0, 1);
+    // Wurde das Babyphone umbenannt, gilt das, das zuletzt so hieß
+    const key = `babyphone-card-${name}`;
+    const phone = phones.find((p) => p.name === name) ?? phones.find((p) => p.entry_id === localStorage.getItem(key));
+    if (phone) localStorage.setItem(key, phone.entry_id);
+    return phone ? [phone] : [];
   }
   _root() {
     return this;
@@ -984,6 +1031,15 @@ class BabyphonePanel extends BabyphoneBase {
   _root() {
     return this.shadowRoot.querySelector("main");
   }
+  /** Home Assistant hält Statusleiste und Ränder frei. Der Himmel soll trotzdem bis zum Rand reichen. */
+  _fit() {
+    const frame = this.parentElement && getComputedStyle(this.parentElement);
+    for (const side of ["top", "right", "bottom", "left"]) {
+      this.style.setProperty(`margin-${side}`, `-${frame?.getPropertyValue(`padding-${side}`) || "0px"}`);
+      this.style.setProperty(`--inset-${side}`, `var(--safe-area-inset-${side}, env(safe-area-inset-${side}, 0px))`);
+    }
+  }
+
   /** Zeigt eins, die anderen laufen verborgen weiter und stehen oben zur Auswahl */
   _show(entryId = this._entryId ?? localStorage.getItem(PHONE_KEY)) {
     const views = this._views;
@@ -1001,12 +1057,15 @@ class BabyphonePanel extends BabyphoneBase {
   }
   connectedCallback() {
     super.connectedCallback();
+    this._fit();
+    this._refit = setInterval(() => this._fit(), 1000); // die Ränder ändern sich beim Drehen und nach dem Öffnen
     this._open = () => this._ready(this._views.map((view) => view._phone));
     window.addEventListener("location-changed", this._open);
   }
   disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener("location-changed", this._open);
+    clearInterval(this._refit);
   }
   /** Aus der Mitteilung geöffnet: gleich mit dem Babyphone verbinden, das sich gemeldet hat */
   _ready(phones) {

@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, selector
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
-from .alarm import notify_service
+from .push import notify_service
 from .const import CONF_DEVICE, CONF_FAULT, CONF_NOISE, CONF_PHONES, DOMAIN
 from .device import entities
 

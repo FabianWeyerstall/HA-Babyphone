@@ -7,22 +7,24 @@ from typing import Any
 
 import voluptuous as vol
 
+from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryNotReady, Unauthorized
 from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er, issue_registry as ir
 from homeassistant.helpers.event import async_track_entity_registry_updated_event
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from .alarm import Alarm, notify_service
+from .alarm import Alarm
 from .audio import Audio
 from .const import CONF_ACTIVE, CONF_DEVICE, CONF_FAULT, CONF_NOISE, CONF_PHONES, DOMAIN, PANEL
 from .device import action, entities
+from .push import notify_service
 from .reach import watch
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -112,7 +114,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
             Alarm(
                 hass,
                 entry.entry_id,
-                _name(hass, entry),
+                lambda: _name(hass, entry),
                 found,
                 phone,
                 entry.options[CONF_NOISE],
@@ -144,9 +146,24 @@ async def async_unload_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool
         return False
     entry.runtime_data.audio.close()
     entry.runtime_data.close_alarms()
+    ir.async_delete_issue(hass, DOMAIN, f"no_push_{entry.entry_id}")
     if not [e for e in hass.config_entries.async_loaded_entries(DOMAIN) if e is not entry]:
         frontend.async_remove_panel(hass, PANEL)
     return True
+
+
+@callback
+def _allowed(hass: HomeAssistant, connection: websocket_api.ActiveConnection, entry: BabyphoneEntry) -> bool:
+    """Wer das Geräusch nicht sehen darf, darf auch nicht zuhören."""
+    noise = entities(hass, entry.data[CONF_DEVICE]).get("noise", "")
+    return connection.user.permissions.check_entity(noise, POLICY_READ)
+
+
+@callback
+def _silent(hass: HomeAssistant, entry: BabyphoneEntry) -> int:
+    """Handys, die gerade keine Mitteilung bekommen."""
+    failing = sum(alarm.failing for alarm in entry.runtime_data.alarms)
+    return max(failing, sum(notify_service(hass, p) is None for p in entry.options[CONF_PHONES]))
 
 
 @callback
@@ -160,6 +177,7 @@ def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
                 "entry_id": entry.entry_id,
                 "name": _name(hass, entry),
                 "phones": len(entry.options[CONF_PHONES]),
+                "silent": _silent(hass, entry),
                 "entities": {
                     **entities(hass, entry.data[CONF_DEVICE]),
                     "notify": er.async_get(hass).async_get_entity_id("switch", DOMAIN, entry.entry_id),
@@ -170,6 +188,7 @@ def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
                 },
             }
             for entry in hass.config_entries.async_loaded_entries(DOMAIN)
+            if _allowed(hass, connection, entry)
         ],
     )
 
@@ -188,6 +207,9 @@ def ws_listen(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
     if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Babyphone nicht gefunden")
         return
+
+    if not _allowed(hass, connection, entry):
+        raise Unauthorized
 
     if not msg["adpcm"]:  # noch die Seite von vor dem Update
         connection.send_error(msg["id"], websocket_api.ERR_NOT_SUPPORTED, "Bitte lade die Seite neu.")
