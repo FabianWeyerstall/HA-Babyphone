@@ -15,6 +15,8 @@ _LOGGER = logging.getLogger(__name__)
 # Mit Mikrofon ändert sich die Lautstärke jede Sekunde. Bleibt sie stehen, ist das erst ein Verdacht:
 # Ohne Mikrofon oder bei völliger Stille steht sie auch.
 QUIET = 8
+# Antwortet es trotzdem, wird seltener gefragt. Jede Frage kostet das Babyphone Speicher und Funkzeit.
+RARELY = 60
 # Bei schwachem WLAN braucht das Babyphone manchmal über eine Sekunde für eine Antwort
 TRIES = 3
 TIMEOUT = 4
@@ -52,13 +54,16 @@ async def watch(hass: HomeAssistant, device_id: str, level: str) -> None:
         entry = esphome_entry(hass, device_id)
         return entry if entry and entry.state is ConfigEntryState.LOADED else None
 
+    pause = QUIET
     while True:
         await asyncio.sleep(2)
         try:
             if (entry := suspicious()) is None:
+                pause = QUIET
                 continue
             if not await _gone(entry.data[CONF_HOST], entry.data[CONF_PORT]):
-                await asyncio.sleep(QUIET)
+                await asyncio.sleep(pause)
+                pause = min(2 * pause, RARELY)
             elif suspicious():
                 # Danach sind alle Entitäten "nicht verfügbar", und ESPHome sucht das Babyphone von selbst wieder
                 _LOGGER.warning("Das Babyphone antwortet nicht mehr")

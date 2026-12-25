@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Callable
 import hashlib
 import logging
+import time
 
 from homeassistant.components.mobile_app.util import get_notify_service, webhook_id_from_device_id
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -16,8 +17,13 @@ _LOGGER = logging.getLogger(__name__)
 
 REPEAT = 60
 # Die Home-Assistant-App erlaubt 500 Mitteilungen am Tag. Eine Störung darf sie nicht aufbrauchen.
-FAULT_FAST = 5  # so oft jede Minute, danach seltener
-FAULT_SLOW = 900
+FAULT_PAUSES = (60, 300, 900)  # danach immer die letzte
+CALM = 60  # so lange muss es wieder laufen, bis die Störung vorbei ist
+# Bricht die Verbindung immer wieder ab, kommt dafür nur eine Mitteilung
+UNSTABLE_WINDOW = 1800  # Ausfälle in dieser Zeit gehören zusammen
+UNSTABLE_CALM = 600
+UNSTABLE_LOST = 300  # so lange am Stück weg ist wieder eine eigene Mitteilung wert
+UNSTABLE = "Verbindung instabil: Sie bricht immer wieder ab. Du wirst nur zeitweise gewarnt, wenn dein Kind weint."
 RETRY = 10
 RETRIES = 5
 # Beim Start von Home Assistant und nach kurzen Aussetzern verbindet sich das Babyphone von selbst wieder
@@ -139,27 +145,58 @@ class Alarm:
                 if "NOISE" in self._confirmed:
                     await self._wait(lambda: not self._loud())
 
+    async def _broken(self) -> bool:
+        """Wartet kurz ab. True, wenn die Störung dann noch da ist."""
+        settle = OFFLINE_AFTER if self._fault() == "offline" else SETTLE
+        return not await self._wait(lambda: self._fault() is None, settle)
+
     async def _watch_fault(self) -> None:
+        outages: list[float] = []
         while True:
             await self._wait(lambda: self._fault() is not None)
-            settle = OFFLINE_AFTER if self._fault() == "offline" else SETTLE
-            if await self._wait(lambda: self._fault() is None, settle):
-                continue
-            sent = 0
-            while fault := self._fault():
-                self._confirmed.discard("FAULT")
-                await self._notify("FAULT", f"{self._name} gestört", FAULTS[fault])
-                sent += 1
-                # "Verstanden" gilt nur, solange dieselbe Störung anhält
-                pause = REPEAT if sent < FAULT_FAST else FAULT_SLOW
-                changed = lambda fault=fault: self._fault() != fault  # noqa: E731
-                await self._wait(lambda: "FAULT" in self._confirmed or changed(), pause)
-                if "FAULT" in self._confirmed:
-                    await self._wait(changed)
-                if changed():
-                    sent = 0
-                    await asyncio.sleep(SETTLE)
-            await self._notify("FAULT", self._name, "Das Babyphone läuft wieder.", quiet=True)
+            if await self._broken():
+                await self._report_fault(outages)
+
+    async def _report_fault(self, outages: list[float]) -> None:
+        """Eine Störung vom ersten Ausfall, bis es länger wieder läuft."""
+        self._confirmed.discard("FAULT")
+        told = None
+        unstable = False
+        sent = 0
+        due = 0.0
+        running = True
+        while True:
+            now = time.monotonic()
+            if fault := self._fault():
+                if fault != told:
+                    # "Verstanden" gilt nicht für eine andere Störung
+                    self._confirmed.discard("FAULT")
+                    told, sent, due = fault, 0, now
+                if running and fault == "offline":
+                    outages[:] = [start for start in outages if now - start < UNSTABLE_WINDOW] + [now]
+                    if len(outages) > 1:
+                        if not unstable and "FAULT" not in self._confirmed:
+                            await self._notify("FAULT", f"{self._name} gestört", UNSTABLE)
+                        # Danach erst wieder, wenn es am Stück länger wegbleibt
+                        unstable, sent, due = True, 1, now + UNSTABLE_LOST
+                running = False
+                confirmed = "FAULT" in self._confirmed
+                if not confirmed and time.monotonic() >= due:
+                    await self._notify("FAULT", f"{self._name} gestört", FAULTS[fault])
+                    due = time.monotonic() + FAULT_PAUSES[min(sent, len(FAULT_PAUSES) - 1)]
+                    sent += 1
+                await self._wait(
+                    lambda: self._fault() != told or ("FAULT" in self._confirmed) != confirmed,
+                    None if confirmed else max(0, due - time.monotonic()),
+                )
+            else:
+                running = True
+                if not await self._wait(
+                    lambda: self._fault() is not None, UNSTABLE_CALM if unstable else CALM
+                ):
+                    break
+                await self._broken()
+        await self._notify("FAULT", self._name, "Das Babyphone läuft wieder.", quiet=True)
 
     async def _notify(
         self, kind: str, title: str, message: str, *, listen: bool = False, quiet: bool = False

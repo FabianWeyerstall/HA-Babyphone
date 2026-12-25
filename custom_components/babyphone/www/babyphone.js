@@ -222,7 +222,7 @@ const STYLE = `
   .scene { position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--sky); color: var(--ink);
     transition: background .35s, color .35s; }
   .full .scene { height: calc(100vh - 28px); height: calc(100dvh - 28px); min-height: 540px; max-height: 860px; padding-top: env(safe-area-inset-top); }
-  .small .scene { height: 316px; }
+  .small .scene { height: 366px; }
   .art { position: absolute; inset: 0; width: 100%; height: 100%; }
   .art path, .art circle { transition: fill .35s; }
   .top, .head, .controls { position: relative; }
@@ -247,7 +247,7 @@ const STYLE = `
   .small .top { padding: 8px 20px 0; font-size: 16px; }
   .small .title { font-size: 34px; }
   .small .sub { font-size: 16px; margin-top: 6px; }
-  .small .hint { display: none; }
+  .small .hint { font-size: 16px; margin-top: 4px; }
   .small .scene { border-radius: var(--ha-card-border-radius, 12px); }
   .small.page { background: none; }
   .small .db { background: var(--sky); font-size: 18px; transition: background .35s; }
@@ -263,6 +263,11 @@ const STYLE = `
     background: var(--button); color: var(--button-ink); transition: background .35s; }
   .small .main { min-height: 52px; font-size: 18px; }
   .main:focus-visible { outline-color: #fff; }
+  .notify { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px; margin-top: 10px; padding: 0 18px;
+    border-radius: 24px; font-size: 17px; font-weight: 700; background: rgba(255,255,255,.16); }
+  .notify svg { flex: none; }
+  .notify[aria-checked=false] { background: #fff; color: ${C.ink}; }
+  .notify:focus-visible { outline-color: #fff; }
   .volume { display: flex; align-items: center; gap: 14px; padding: 0 6px 6px; min-height: 44px; font-size: 16px; font-weight: 700; }
 
   .ground { display: grid; gap: 44px; max-width: 1080px; margin: 0 auto; padding: 36px 24px calc(48px + env(safe-area-inset-bottom)); box-sizing: border-box; }
@@ -312,7 +317,7 @@ const STYLE = `
   form input { font: inherit; color: ${C.ink}; background: #fff; border: 0; border-radius: 25px; min-height: 50px; padding: 0 20px; box-sizing: border-box; width: 100%; }
   form input::placeholder { color: #5a5f86; opacity: 1; }
   @media (min-width: 900px) {
-    .full .scene { height: 68vh; min-height: 520px; }
+    .full .scene { height: 72vh; min-height: 580px; }
     .full .title { font-size: 76px; }
     .full .sub { font-size: 22px; }
     .full .top, .full .phones, .full .head { padding-left: max(32px, calc(50% - 540px)); padding-right: max(32px, calc(50% - 540px)); }
@@ -337,6 +342,7 @@ const SCENE = `
     <div class="controls">
       <label class="volume" hidden><span>Lautstärke</span><input type="range" min="0" max="30" step="1" class="gain"></label>
       <button class="main listen"></button>
+      <button class="notify" role="switch" hidden></button>
     </div>
   </div>`;
 
@@ -445,6 +451,10 @@ class BabyphoneView extends HTMLElement {
       if (player.entryId !== phone.entry_id) player.start(this._hass, phone.entry_id);
       else if (player.blocked) player.resume();
       else player.stop();
+    };
+    this.$(".notify").onclick = () => {
+      const { notify } = phone.entities;
+      this._call("switch", this._state("notify")?.state === "off" ? "turn_on" : "turn_off", { entity_id: notify }).catch(() => {});
     };
     const gain = this.$(".gain");
     gain.value = player.gain;
@@ -617,13 +627,24 @@ class BabyphoneView extends HTMLElement {
     set(".title", TITLES[mood]);
     set(".sub", this._text(mood));
     const mic = mood === "listening" && this._state("mic_fault")?.state === "on";
-    const hint = mic ? "Mikrofon ohne Ton. Du hörst deshalb nichts aus dem Zimmer." : mood === "lost" ? "Steckt das Babyphone noch im Strom? Ist das WLAN zu Hause an?" : "";
+    const silent = !this._phone.phones
+      ? `Kein Handy ausgewählt.${this._full ? " Du bekommst keine Mitteilungen." : ""}`
+      : this._state("notify")?.state === "off" && `${this._full ? "Mitteilungen sind aus. " : ""}Du wirst nicht gewarnt.`;
+    const hint = silent ||
+      (mic ? "Mikrofon ohne Ton. Du hörst deshalb nichts aus dem Zimmer." : mood === "lost" ? "Steckt das Babyphone noch im Strom? Ist das WLAN zu Hause an?" : "");
     set(".hint", hint);
-    this.$(".hint").hidden = !hint;
+    this.$(".hint").hidden = !hint || (!this._full && !silent);
 
     const button = this.$(".listen");
     set(".listen", !this._mine ? "Mithören" : player.status === "Zum Hören tippen" ? player.status : "Mithören beenden");
     button.hidden = !this._mine && mood === "lost";
+    const notify = this.$(".notify");
+    const on = this._state("notify")?.state === "on";
+    notify.hidden = !this._state("notify") || !this._phone.phones;
+    if (notify.getAttribute("aria-checked") !== String(on)) {
+      notify.setAttribute("aria-checked", on);
+      notify.innerHTML = `${icon(`<path d="M5 15.5V10a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM9.5 20h3"/>${on ? "" : '<path d="M2.5 2.5l17 17"/>'}`)}${on ? "Mitteilungen an" : "Mitteilungen aus"}`;
+    }
     this.$(".volume").hidden = !this._mine;
     this._renderPhones();
     this._paint();
@@ -692,9 +713,9 @@ class BabyphoneView extends HTMLElement {
     const small = !this._full;
     const flat = mood === "lost" || mood === "mic";
     const clamp = (db) => Math.max(30, Math.min(90, db));
-    // 30 dB liegen unten, je dB geht es 0,6 % der Höhe hinauf
-    const base = small ? (mood === "listening" ? 0.62 : 0.7) : 0.72; // in der Karte ist unten weniger Platz
-    const y = (db) => h * (base - (clamp(db) - 30) * 0.006);
+    // 30 dB liegen unten, je dB geht es ein Stück hinauf
+    const base = small ? (mood === "listening" ? 0.5 : 0.61) : 0.72; // in der Karte ist unten weniger Platz
+    const y = (db) => h * (base - (clamp(db) - 30) * (small ? 0.005 : 0.006));
     const points = Math.max(31, Math.round(w / 13));
     const far = Array.from({ length: points }, (_, i) => h * (base - 0.05 - 0.02 * Math.sin(i / 3.1) - 0.012 * Math.sin(i / 1.3 + 1)));
     const trail = [...Array(TRAIL - this._trail.length).fill(34), ...this._trail];

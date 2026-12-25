@@ -1,5 +1,6 @@
 """Babyphone: Mithören, Alarme und Einstellungen für das Babyphone mit ESPHome."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -9,9 +10,10 @@ import voluptuous as vol
 from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
-from homeassistant.helpers import config_validation as cv, device_registry as dr, issue_registry as ir
+from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er, issue_registry as ir
 from homeassistant.helpers.event import async_track_entity_registry_updated_event
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
@@ -19,7 +21,7 @@ from homeassistant.loader import async_get_integration
 
 from .alarm import Alarm, notify_service
 from .audio import Audio
-from .const import CONF_DEVICE, CONF_FAULT, CONF_NOISE, CONF_PHONES, DOMAIN, PANEL
+from .const import CONF_ACTIVE, CONF_DEVICE, CONF_FAULT, CONF_NOISE, CONF_PHONES, DOMAIN, PANEL
 from .device import action, entities
 from .reach import watch
 
@@ -31,7 +33,14 @@ class Babyphone:
     """Was zu einem eingerichteten Babyphone läuft."""
 
     audio: Audio
+    start_alarms: Callable[[], None]  # beendet die alten und richtet sich nach Optionen und Schalter
     alarms: list[Alarm] = field(default_factory=list)
+
+    @callback
+    def close_alarms(self) -> None:
+        for alarm in self.alarms:
+            alarm.close()
+        self.alarms = []
 
 
 type BabyphoneEntry = ConfigEntry[Babyphone]
@@ -66,7 +75,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
     found = entities(hass, device_id)
     if "noise" not in found or "mic_fault" not in found:
         raise ConfigEntryNotReady("Das Babyphone fehlt in der Integration ESPHome")
-    entry.runtime_data = Babyphone(Audio(hass, device_id))
+    entry.runtime_data = Babyphone(Audio(hass, device_id), lambda: start_alarms(hass))
 
     if PANEL not in hass.data.get(frontend.DATA_PANELS, {}):
         await panel_custom.async_register_panel(
@@ -80,6 +89,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
 
     @callback
     def start_alarms(_hass: HomeAssistant) -> None:
+        entry.runtime_data.close_alarms()
         silent = [p for p in entry.options[CONF_PHONES] if notify_service(hass, p) is None]
         if silent:
             devices = [dr.async_get(hass).async_get(p) for p in silent]
@@ -96,6 +106,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
             )
         else:
             ir.async_delete_issue(hass, DOMAIN, f"no_push_{entry.entry_id}")
+        if not entry.options.get(CONF_ACTIVE, True):
+            return
         entry.runtime_data.alarms = [
             Alarm(
                 hass,
@@ -109,6 +121,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
             for phone in entry.options[CONF_PHONES]
         ]
 
+    await hass.config_entries.async_forward_entry_setups(entry, [Platform.SWITCH])
     entry.async_on_unload(async_at_started(hass, start_alarms))
     if "level" in found:
         entry.async_create_background_task(
@@ -127,9 +140,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
+    if not await hass.config_entries.async_unload_platforms(entry, [Platform.SWITCH]):
+        return False
     entry.runtime_data.audio.close()
-    for alarm in entry.runtime_data.alarms:
-        alarm.close()
+    entry.runtime_data.close_alarms()
     if not [e for e in hass.config_entries.async_loaded_entries(DOMAIN) if e is not entry]:
         frontend.async_remove_panel(hass, PANEL)
     return True
@@ -145,7 +159,11 @@ def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
             {
                 "entry_id": entry.entry_id,
                 "name": _name(hass, entry),
-                "entities": entities(hass, entry.data[CONF_DEVICE]),
+                "phones": len(entry.options[CONF_PHONES]),
+                "entities": {
+                    **entities(hass, entry.data[CONF_DEVICE]),
+                    "notify": er.async_get(hass).async_get_entity_id("switch", DOMAIN, entry.entry_id),
+                },
                 "actions": {
                     name: action(hass, entry.data[CONF_DEVICE], name)
                     for name in ("wlan_hinzufuegen", "wlan_entfernen")
