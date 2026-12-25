@@ -1,0 +1,174 @@
+# =====================================================================
+#  Modul Home Assistant: ESP zu Home Assistant
+#
+#  Freiwillig und für sich allein lauffähig. Eingebunden wird es mit einer Zeile unter "packages:".
+#  Es benutzt nur den Kern.
+#  Alles, was in Home Assistant erscheint, steht hier.
+# =====================================================================
+
+# Home Assistant ist freiwillig. reboot_timeout: 0s ist wichtig, sonst startet
+# das Babyphone ohne Home Assistant alle 15 min neu.
+api:
+  reboot_timeout: 0s
+  encryption:
+    key: ${api_schluessel}
+  actions:
+    # Für die Integration HA-Babyphone: öffnet den Ton für 90 Sekunden und nennt die Adresse. Sie fragt beim Zuhören
+    # immer wieder nach. Danach gilt wieder, was am Schalter "Mithören in Home Assistant" eingestellt ist.
+    - action: ton_oeffnen
+      then:
+        - script.execute: ton_frist
+        - api.respond:
+            data: !lambda |-
+              root["url"] = id(ha_ton).url();
+
+script:
+  - id: ton_frist
+    mode: restart
+    then:
+      - lambda: id(ha_ton).set_enabled(true);
+      - delay: 90s
+      - lambda: id(ha_ton).set_enabled(id(ha_mithoeren).state);
+
+# Mithören mit go2rtc. Eigener Server auf Port 8081 mit eigenem Schlüssel.
+ha_audio:
+  id: ha_ton
+  port: 8081
+
+audio_stream:
+  clients:
+    name: "Zuhörer"
+
+switch:
+  # go2rtc kann unsere Verschlüsselung nicht. Eingeschaltet kann jeder im selben WLAN, der den Netzwerkverkehr
+  # mitschneidet, den Ton hören. Alarme und Einstellungen in Home Assistant sind davon unabhängig.
+  - platform: template
+    id: ha_mithoeren
+    name: "Mithören in Home Assistant (unverschlüsselt)"
+    icon: mdi:lock-open-variant
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    turn_on_action:
+      - lambda: id(ha_ton).set_enabled(true);
+    turn_off_action:
+      - lambda: id(ha_ton).set_enabled(false);
+
+# Leer, solange der Schalter aus ist. Enthält den Schlüssel für den Ton und ist deshalb in Home Assistant
+# ausgeblendet, bis man sie dort selbst aktiviert.
+text_sensor:
+  - platform: template
+    name: "Ton-Adresse"
+    icon: mdi:key-variant
+    entity_category: diagnostic
+    disabled_by_default: true
+    update_interval: 60s
+    lambda: return id(ha_ton).url();
+
+number:
+  - id: !extend schwelle
+    on_value:
+      - component.update: empfindlichkeit
+
+# Dieselben Stufen wie in der App. "Eigener Wert" lässt die Alarmschwelle, wie sie ist.
+select:
+  - platform: template
+    id: empfindlichkeit
+    name: "Empfindlichkeit"
+    icon: mdi:ear-hearing
+    options:
+      - "Jeder Laut"
+      - "Quengeln und Weinen"
+      - "Nur lautes Weinen"
+      - "Eigener Wert"
+    # Nur zur Sicherheit; sonst meldet on_value von "schwelle" jede Änderung sofort
+    update_interval: 60s
+    lambda: |-
+      const float x = id(schwelle).state;
+      return std::string(x == 50 ? "Jeder Laut" : x == 60 ? "Quengeln und Weinen" : x == 70 ? "Nur lautes Weinen" : "Eigener Wert");
+    set_action:
+      - number.set:
+          id: schwelle
+          value: !lambda |-
+            return x == "Jeder Laut" ? 50 : x == "Quengeln und Weinen" ? 60 : x == "Nur lautes Weinen" ? 70 : id(schwelle).state;
+
+# Jede Meldung einzeln, so wie die App sie bekommt: beim Überschreiten der Schwelle und danach jede Minute, solange
+# es laut bleibt. Zeigt in Home Assistant, wann es zuletzt laut war, auch wenn es längst wieder ruhig ist.
+event:
+  - platform: template
+    id: geraeusch_meldung
+    name: "Geräusch gemeldet"
+    icon: mdi:baby-face-outline
+    event_types: [geraeusch]
+
+interval:
+  - interval: 200ms
+    then:
+      - lambda: |-
+          static uint32_t last_id = 0;
+          float db;
+          if (id(stream).take_sound(last_id, db)) {
+            id(letztes_geraeusch).publish_state(db);
+            id(geraeusch_meldung).trigger("geraeusch");
+          }
+
+binary_sensor:
+  - platform: template
+    name: "Geräusch"
+    device_class: sound
+    lambda: return id(stream).is_sound_active();
+  # Ohne diese Meldung sähe ein totes Mikrofon in Home Assistant wie ein ruhiges Zimmer aus
+  - platform: template
+    name: "Mikrofon ohne Ton"
+    device_class: problem
+    lambda: return id(stream).has_mic_fault();
+    filters:
+      - delayed_on: 10s
+  - platform: status
+    name: "Status"
+
+sensor:
+  - platform: template
+    id: pegel
+    name: "Lautstärke"
+    icon: mdi:waveform
+    unit_of_measurement: dB
+    accuracy_decimals: 0
+    update_interval: 1s
+    lambda: return id(stream).get_level_db();
+  - platform: template
+    id: letztes_geraeusch
+    name: "Lautstärke des letzten Geräuschs"
+    icon: mdi:volume-high
+    unit_of_measurement: dB
+    accuracy_decimals: 0
+    update_interval: never
+  - platform: wifi_signal
+    name: "WLAN-Signal"
+    update_interval: 60s
+    entity_category: diagnostic
+  - platform: uptime
+    name: "Laufzeit"
+    entity_category: diagnostic
+
+button:
+  - platform: template
+    name: "Ruhe einmessen"
+    icon: mdi:tune-vertical
+    on_press:
+      - script.execute: ruhe_einmessen
+  - platform: template
+    name: "Testgeräusch"
+    icon: mdi:baby-face-outline
+    entity_category: diagnostic
+    on_press:
+      - lambda: id(stream).play_test(1);
+  - platform: template
+    name: "Lautstärketest"
+    icon: mdi:volume-vibrate
+    entity_category: diagnostic
+    on_press:
+      - lambda: id(stream).play_level_test();
+  - platform: restart
+    name: "Neu starten"
+    entity_category: diagnostic

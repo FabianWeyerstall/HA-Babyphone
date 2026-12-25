@@ -1,0 +1,39 @@
+# =====================================================================
+#  Board: ESP32-S3 oder ESP32-C3 Super Mini mit Mikrofon INMP441
+#
+#  Verdrahtung (bei beiden gleich):
+#    VDD -> 3V3    GND -> GND    L/R -> GND
+#    WS  -> GPIO4  SCK -> GPIO5  SD  -> GPIO6
+# =====================================================================
+substitutions:
+  verstaerkung: "4"              # +12 dB, damit auch Leises sauber ankommt
+  # INMP441: 94 dB Schalldruck = -26 dBFS, also 120 dB minus 12 dB Verstärkung.
+  # Die dB-Werte sind damit ungefähre Werte, kein geeichtes Messgerät.
+  pegel_abgleich: "108"
+
+esphome:
+  on_boot:
+    priority: -100
+    then:
+      # Ohne angeschlossenes Mikrofon hinge der Datenpin in der Luft und könnte durch
+      # Rauschen Fehlalarme auslösen. Der Pulldown hält ihn dann auf still.
+      - lambda: gpio_pulldown_en(GPIO_NUM_6);
+
+esp32:
+  flash_size: 4MB
+
+i2s_audio:
+  - id: i2s_mic
+    i2s_lrclk_pin: GPIO4         # INMP441 WS
+    i2s_bclk_pin: GPIO5          # INMP441 SCK
+
+microphone:
+  - platform: i2s_audio
+    id: mic
+    i2s_audio_id: i2s_mic
+    i2s_din_pin: GPIO6           # INMP441 SD
+    adc_type: external
+    pdm: false
+    channel: left                # L/R an GND
+    sample_rate: 16000
+    bits_per_sample: 32bit

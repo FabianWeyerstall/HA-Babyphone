@@ -1,0 +1,12 @@
+substitutions:
+  name: babyphone
+  friendly_name: Babyphone
+  api_schluessel: !secret babyphone_api_key
+  einrichten_passwort: !secret babyphone_einrichten_passwort
+
+packages:
+  babyphone: github://FabianWeyerstall/HA-Babyphone/firmware/babyphone-c3.yaml@main
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password

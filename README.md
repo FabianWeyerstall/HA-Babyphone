@@ -56,9 +56,45 @@ Die Belegung ist bei beiden Boards gleich, aber die Pins sitzen an anderen Stell
 
 ### Firmware
 
-<!-- FIRMWARE -->
-Die Firmware (ab Version 4.1.0) ist noch nicht veröffentlicht.
-<!-- /FIRMWARE -->
+Du brauchst den [ESPHome Device Builder](https://esphome.io/guides/getting_started_hassio) ab 2026.12, zum Beispiel als Add-on in Home Assistant.
+
+1. **Zwei Geheimnisse anlegen:** Trage im Device Builder unter *Secrets* ein:
+
+   ```yaml
+   babyphone_api_key: "…"                # erzeugen mit: openssl rand -base64 32
+   babyphone_einrichten_passwort: "…"    # selbst ausdenken, mindestens 8 Zeichen
+   ```
+
+   Nimm für jedes Babyphone ein eigenes Einrichtungs-Passwort und gib es nicht weiter. Wer es kennt und in der Nähe ist, kann WLAN und Firmware ändern, sobald das Babyphone sein eigenes WLAN öffnet.
+2. **Neues Gerät anlegen** und den Inhalt durch diese Zeilen ersetzen. Für das S3-Board schreibst du `babyphone-s3.yaml`.
+
+   ```yaml
+   substitutions:
+     name: babyphone
+     friendly_name: Babyphone
+     api_schluessel: !secret babyphone_api_key
+     einrichten_passwort: !secret babyphone_einrichten_passwort
+
+   packages:
+     babyphone: github://FabianWeyerstall/HA-Babyphone/firmware/babyphone-c3.yaml@main
+
+   wifi:
+     ssid: !secret wifi_ssid
+     password: !secret wifi_password
+   ```
+
+   `wifi_ssid` und `wifi_password` stehen meist schon in deinen *Secrets*. Damit kennt das Babyphone dein WLAN vom ersten Start an.
+3. **Aufspielen:** Wähle *Install > Manual download*, stecke den ESP per USB an den Computer und spiele die Datei mit Chrome oder Edge über [web.esphome.io](https://web.esphome.io) auf. Wird er nicht erkannt: BOOT gedrückt halten, RESET antippen, BOOT loslassen. Spätere Fassungen kommen über WLAN.
+
+### WLAN später ändern
+
+Zieht das Babyphone um oder hast du oben kein WLAN eingetragen, geht es am Handy:
+
+1. Das Babyphone einstecken und etwa 90 Sekunden warten.
+2. Am Handy das WLAN **Babyphone einrichten** wählen und das Passwort eingeben, das du dir ausgedacht hast.
+3. Auf der Seite, die sich öffnet, dein WLAN auswählen und dessen Passwort eintragen. Öffnet sie sich nicht, rufe `http://192.168.4.1` auf.
+
+Am Computer geht es auch über das USB-Kabel auf [web.esphome.io](https://web.esphome.io). Findet das Babyphone sein WLAN später 90 Sekunden lang nicht, öffnet es wieder das eigene. Es heißt immer wie dein Gerät (`friendly_name`) mit dem Zusatz „einrichten“.
 
 ## In Home Assistant einrichten
 
@@ -89,4 +125,4 @@ Handys und Meldungen änderst du später dort über das Zahnrad.
 
 ## Dank und Lizenz
 
-Diese Integration ist eigenständig entstanden und steht unter der [MIT-Lizenz](LICENSE). Die Firmware des Babyphones baut auf [esp32-babyfoon](https://github.com/aukeboskma/esp32-babyfoon) von aukeboskma auf, ebenfalls MIT. Danke dafür!
+Alles steht unter der [MIT-Lizenz](LICENSE). Die Integration ist eigenständig entstanden. Die Firmware baut auf [esp32-babyfoon](https://github.com/aukeboskma/esp32-babyfoon) von aukeboskma auf, ebenfalls MIT ([Lizenztext](firmware/LICENSE.esp32-babyfoon.md)). Danke dafür!
