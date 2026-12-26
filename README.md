@@ -114,10 +114,10 @@ Du brauchst den [ESPHome Device Builder](https://esphome.io/guides/getting_start
 
 Zieht das Babyphone um oder hast du oben kein WLAN eingetragen, gibt es drei Wege. Ein neu eingetragenes WLAN ersetzt dabei das alte.
 
-**Aus Home Assistant, per Bluetooth.** Dafür braucht Home Assistant Bluetooth oder einen [Bluetooth-Proxy](https://esphome.io/components/bluetooth_proxy) in der Nähe des Babyphones.
+**Aus Home Assistant, per Bluetooth.** Dafür braucht Home Assistant Bluetooth oder einen [Bluetooth-Proxy](https://esphome.io/components/bluetooth_proxy) in der Nähe des Babyphones, der auch Verbindungen aufbauen kann. Empfänger, die nur zuhören, zum Beispiel von Shelly, reichen nicht.
 
-1. Das Babyphone einstecken und etwa 90 Sekunden warten.
-2. In Home Assistant *Einstellungen > Geräte & Dienste* öffnen. Dort erscheint ein neues Gerät über **Improv via BLE**. Auf *Hinzufügen* tippen, Name und Passwort des WLANs eintragen.
+1. Das Babyphone einstecken. Kennt es noch kein WLAN, ist es nach wenigen Sekunden bereit, sonst nach etwa 90 Sekunden.
+2. In Home Assistant *Einstellungen > Geräte & Dienste* öffnen. Dort erscheint ein neues Gerät über **Improv via BLE**. Auf *Hinzufügen* tippen, Name und Passwort des WLANs eintragen. Erscheint es nicht von selbst, wähle *Integration hinzufügen > Improv via BLE*.
 3. Wenn Home Assistant dich dazu auffordert, am Babyphone einmal kurz **BOOT** drücken. Ohne diesen Druck nimmt es kein WLAN an.
 
 Steht das WLAN, schaltet das Babyphone Bluetooth wieder aus.
