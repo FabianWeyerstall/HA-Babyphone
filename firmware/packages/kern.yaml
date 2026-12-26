@@ -9,7 +9,7 @@
 substitutions:
   name: babyphone
   friendly_name: Babyphone
-  versie: "4.4.2"
+  versie: "4.4.4"
 
 esphome:
   name: ${name}
