@@ -13,7 +13,7 @@ Integration für ein selbst gebautes Babyphone mit ESP32, INMP441 und ESPHome. D
 - **Mithören** direkt in Home Assistant, im Browser oder in der Home-Assistant-App
 - **Alarm aufs Handy** bei einem Geräusch, dann jede Minute, solange es laut bleibt. „Verstanden“ beendet die Wiederholung.
 - **Mehrere Handys:** Bei der Einrichtung wählst du aus, wer Mitteilungen bekommt.
-- **Schalter für Mitteilungen** auf der Seite, auf der Karte und als Entität „Mitteilungen“ für Automationen. Aus heißt: keine Alarme und keine Warnungen.
+- **Schalter „Überwachung“** auf der Seite, auf der Karte und als Entität für Automationen. Aus heißt: keine Alarme und keine Warnungen, auch wenn das Babyphone ausgesteckt ist. Schließt du es wieder an, kommt nur eine kurze Info. Ausschalten geht auch direkt aus der Störungsmitteilung.
 - **Warnung**, wenn das Babyphone nicht erreichbar ist oder das Mikrofon keinen Ton liefert: sofort, nach einer und nach sechs Minuten, dann alle 15 Minuten
 - **Empfindlichkeit** in Stufen oder als eigener Wert in dB
 - **Ruhe einmessen:** Das Babyphone hört 10 Sekunden zu und stellt die Alarmschwelle passend zum Zimmer ein.

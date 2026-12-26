@@ -21,6 +21,9 @@ REPEAT = 60
 # Kommt eine Mitteilung nicht durch, etwa ohne Internet, wird es weiter versucht
 NOISE_RETRIES = 12
 FAULT_RETRIES = 60
+# Bei ausgeschalteter Überwachung: so lange muss es weg gewesen sein, damit es als neu angeschlossen gilt ...
+AWAY = 60
+STABLE = 5  # ... und so lange wieder da
 
 # Löscht gerade eine alte Störung vom Handy. Die neue muss warten, sonst verschwindet sie gleich mit.
 _clearing: dict[str, asyncio.Task] = {}
@@ -38,12 +41,15 @@ class Alarm:
         phone: str,
         noise: bool,
         fault: bool,
+        active: bool,
+        turn_off: Callable[[], None],
     ) -> None:
         self._hass = hass
         self._entry_id = entry_id
         self._name = name
         self._entities = entities
         self._phone = phone
+        self._turn_off = turn_off
         self._changed = asyncio.Event()
         self._confirmed = False  # "Verstanden" zum laufenden Geräusch
         self._faults = Faults()
@@ -55,7 +61,12 @@ class Alarm:
             ),
             hass.bus.async_listen("mobile_app_notification_action", self._on_action),
         ]
-        for wanted, run in ((noise, self._watch_noise), (fault, self._watch_fault)):
+        watches = (
+            (active and noise, self._watch_noise),
+            (active and fault, self._watch_fault),
+            (not active and fault, self._watch_connected),
+        )
+        for wanted, run in watches:
             if wanted:
                 self._stop.append(hass.async_create_background_task(run(), "babyphone alarm").cancel)
 
@@ -85,6 +96,9 @@ class Alarm:
             self._confirmed = True
         elif pressed == self._button("FAULT"):
             self._faults.confirm()
+        elif pressed == self._button("OFF"):
+            self._turn_off()
+            return
         else:
             return
         self._wake()
@@ -170,8 +184,31 @@ class Alarm:
                 except TimeoutError:
                     pass
 
+    async def _watch_connected(self) -> None:
+        """Überwachung aus: Weg sein ist keine Störung, nur das Anschließen eine Info wert."""
+
+        def away() -> bool:
+            return self._fault() == "offline"
+
+        while True:
+            await self._wait(away)
+            since = time.monotonic()
+            while True:
+                await self._wait(lambda: not away())
+                gone = time.monotonic() - since
+                if not await self._wait(away, STABLE):
+                    break
+            if gone < AWAY:
+                continue
+            for _ in range(NOISE_RETRIES):
+                if away() or await self._notify(
+                    "CONNECTED", self._name(), "Babyphone ist verbunden. Die Überwachung ist aus.", info=True
+                ):
+                    break
+                await asyncio.sleep(RETRY)
+
     async def _notify(
-        self, kind: str, title: str, message: str, *, listen: bool = False, quiet: bool = False
+        self, kind: str, title: str, message: str, *, listen: bool = False, quiet: bool = False, info: bool = False
     ) -> bool:
         """False, wenn die Mitteilung nicht ankam. Klappt es wieder, verschwindet der Hinweis in Home Assistant."""
         button = self._button(kind)
@@ -180,12 +217,14 @@ class Alarm:
         data: dict = {"tag": button, "url": page, "clickAction": page}
         if quiet:
             data["push"] = {"interruption-level": "passive"}
-        else:
+        elif not info:
             data["priority"] = "high"
             data["actions"] = [{"action": button, "title": "Verstanden"}]
         if listen:
             data["ttl"] = 3600 * 1000  # älter hilft ein Geräusch nicht mehr
             data["actions"].insert(0, {"action": "URI", "title": "Mithören", "uri": page})
+        if kind == "FAULT" and not quiet:
+            data["actions"].append({"action": self._button("OFF"), "title": "Überwachung ausschalten"})
         latest = self._latest[kind] = object()
         tries = NOISE_RETRIES
 

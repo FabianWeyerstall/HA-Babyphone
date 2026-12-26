@@ -63,7 +63,7 @@
   "entity": {
     "switch": {
       "notifications": {
-        "name": "Notifications"
+        "name": "Monitoring"
       }
     }
   }

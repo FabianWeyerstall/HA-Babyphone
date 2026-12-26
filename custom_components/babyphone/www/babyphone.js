@@ -218,7 +218,7 @@ const LOOKS = {
   listening: { sky: C.hill, ink: "#fff", moon: C.butter, back: "#2f3987", front: C.night, button: "#fff", buttonInk: C.ink },
   lost: { sky: C.danger, ink: "#fff", moon: "none", back: C.dangerFar, front: C.dangerHill, button: "#fff", buttonInk: C.dangerHill },
 };
-const TITLES = { calm: "Alles ruhig", sound: "Geräusch", listening: "Du hörst mit", lost: "Keine Verbindung", mic: "Mikrofon ohne Ton" };
+const TITLES = { calm: "Alles ruhig", sound: "Geräusch", listening: "Du hörst mit", lost: "Keine Verbindung", mic: "Mikrofon ohne Ton", off: "Überwachung aus" };
 const LEVELS = { "Jeder Laut": 50, "Quengeln und Weinen": 60, "Nur lautes Weinen": 70 };
 const OWN = "Eigener Wert"; // ergibt sich aus dem Regler
 const TRAIL = 131; // so viele Sekunden zeigt der vordere Berg
@@ -284,10 +284,14 @@ const STYLE = `
     background: var(--button); color: var(--button-ink); transition: background .35s; }
   .small .main { min-height: 52px; font-size: 18px; }
   .main:focus-visible { outline-color: #fff; }
-  .notify { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px; margin-top: 10px; padding: 0 18px;
-    border-radius: 24px; font-size: 17px; font-weight: 700; background: rgba(255,255,255,.16); }
-  .notify svg { flex: none; }
+  .notify { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 60px; margin-top: 10px; padding: 8px 14px 8px 20px;
+    box-sizing: border-box; border-radius: 30px; font-size: 18px; line-height: 1.2; font-weight: 700; text-align: left; background: rgba(255,255,255,.16); }
+  .notify small { display: block; margin-top: 2px; font-size: 14px; font-weight: 500; }
   .notify[aria-checked=false] { background: #fff; color: ${C.ink}; }
+  .knob { flex: none; width: 56px; height: 34px; border-radius: 17px; background: ${C.butter}; position: relative; transition: background .2s; }
+  .knob::after { content: ""; position: absolute; left: 3px; top: 3px; width: 28px; height: 28px; border-radius: 14px; background: ${C.ink}; transform: translateX(22px); transition: transform .2s; }
+  .notify[aria-checked=false] .knob { background: rgba(20,24,58,.35); }
+  .notify[aria-checked=false] .knob::after { background: #fff; transform: none; }
   .notify:focus-visible { outline-color: #fff; }
   .volume { display: flex; align-items: center; gap: 14px; padding: 0 6px 6px; min-height: 44px; font-size: 16px; font-weight: 700; }
 
@@ -363,7 +367,7 @@ const SCENE = `
     <div class="controls">
       <label class="volume" hidden><span>Lautstärke</span><input type="range" min="0" max="30" step="1" class="gain"></label>
       <button class="main listen"></button>
-      <button class="notify" role="switch" hidden></button>
+      <button class="notify" role="switch" hidden><span>Überwachung<small></small></span><i class="knob"></i></button>
     </div>
   </div>`;
 
@@ -617,12 +621,19 @@ class BabyphoneView extends HTMLElement {
 
   get mood() {
     const noise = this._state("noise");
-    if (!noise || this._hass.connected === false) return "lost";
-    if (this._mine) return "listening";
+    if (this._hass.connected === false) return "lost";
+    if (this._mine && noise) return "listening";
+    if (this._off && (!noise || this._state("mic_fault")?.state === "on")) return "off"; // ausgesteckt ist dann keine Störung
+    if (!noise) return "lost";
     const last = this._state("reported");
     if (last && Date.now() - Date.parse(last.state) < JUST) return "sound";
     if (this._state("mic_fault")?.state === "on") return "mic";
-    return noise.state === "on" ? "sound" : "calm";
+    return noise.state === "on" ? "sound" : this._off ? "off" : "calm";
+  }
+
+  /** Überwachung ausgeschaltet */
+  get _off() {
+    return this._phone.phones > 0 && this._state("notify")?.state === "off";
   }
 
   _text(mood) {
@@ -636,6 +647,8 @@ class BabyphoneView extends HTMLElement {
       case "listening":
         if (player.status.startsWith("Verbinde")) return "Der Ton kommt gleich.";
         return player.status === "Live" ? "Live aus dem Zimmer" : player.status === "Zum Hören tippen" ? "Der Browser spielt den Ton erst nach einem Tipp ab." : player.status;
+      case "off":
+        return this._state("noise") ? "Das Babyphone ist verbunden." : "Das Babyphone ist nicht verbunden.";
       case "mic":
         return "Das Babyphone ist da, hört aber nichts. Steck es einmal neu ein.";
       default:
@@ -648,7 +661,7 @@ class BabyphoneView extends HTMLElement {
     if (!this._phone) return;
     const mood = this.mood;
     const day = this._hass.themes?.darkMode === false;
-    const look = (this._look = LOOKS[mood === "calm" ? (day ? "day" : "night") : mood === "mic" ? "lost" : mood]);
+    const look = (this._look = LOOKS[mood === "calm" || mood === "off" ? (day ? "day" : "night") : mood === "mic" ? "lost" : mood]);
     for (const [name, key] of [["sky", "sky"], ["ink", "ink"], ["front", "front"], ["button", "button"], ["button-ink", "buttonInk"]])
       this._page.style.setProperty(`--${name}`, look[key]);
     // Nur bei Änderung schreiben, sonst liest der Screenreader es jedes Mal vor
@@ -662,8 +675,8 @@ class BabyphoneView extends HTMLElement {
     const mic = mood === "listening" && this._state("mic_fault")?.state === "on";
     const silent = !this._phone.phones
       ? `Kein Handy ausgewählt.${this._full ? " Du bekommst keine Mitteilungen." : ""}`
-      : this._state("notify")?.state === "off" 
-        ? `${this._full ? "Mitteilungen sind aus. " : ""}Du wirst nicht gewarnt.`
+      : this._off
+        ? "Du wirst nicht gewarnt, wenn dein Kind weint."
         : this._phone.silent && (this._phone.phones === 1 ? "Mitteilungen kommen auf dem Handy nicht an." : "Mitteilungen kommen nicht auf allen Handys an.");
     const hint = silent ||
       (mic ? "Mikrofon ohne Ton. Du hörst deshalb nichts aus dem Zimmer." : mood === "lost" ? "Steckt das Babyphone noch im Strom? Ist das WLAN zu Hause an?" : "");
@@ -672,13 +685,13 @@ class BabyphoneView extends HTMLElement {
 
     const button = this.$(".listen");
     set(".listen", !this._mine ? "Mithören" : player.status === "Zum Hören tippen" ? player.status : "Mithören beenden");
-    button.hidden = !this._mine && mood === "lost";
+    button.hidden = !this._mine && !this._state("noise");
     const notify = this.$(".notify");
     const on = this._state("notify")?.state === "on";
     notify.hidden = !this._state("notify") || !this._phone.phones;
     if (notify.getAttribute("aria-checked") !== String(on)) {
       notify.setAttribute("aria-checked", on);
-      notify.innerHTML = `${icon(`<path d="M5 15.5V10a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM9.5 20h3"/>${on ? "" : '<path d="M2.5 2.5l17 17"/>'}`)}${on ? "Mitteilungen an" : "Mitteilungen aus"}`;
+      this.$(".notify small").textContent = on ? "An, meldet Geräusche und Ausfälle" : "Aus, nur eine Info beim Anschließen";
     }
     this.$(".volume").hidden = !this._mine;
     this._renderPhones();
@@ -749,7 +762,7 @@ class BabyphoneView extends HTMLElement {
     if (!look || !w || !h) return;
     const mood = this.mood;
     const small = !this._full;
-    const flat = mood === "lost" || mood === "mic";
+    const flat = mood === "lost" || mood === "mic" || !this._state("noise");
     const clamp = (db) => Math.max(30, Math.min(90, db));
     // 30 dB liegen unten, je dB geht es ein Stück hinauf
     const base = small ? (mood === "listening" ? 0.5 : 0.61) : 0.72; // in der Karte ist unten weniger Platz

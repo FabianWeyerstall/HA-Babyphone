@@ -108,8 +108,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
             )
         else:
             ir.async_delete_issue(hass, DOMAIN, f"no_push_{entry.entry_id}")
-        if not entry.options.get(CONF_ACTIVE, True):
-            return
+
+        @callback
+        def turn_off() -> None:
+            switch = er.async_get(hass).async_get_entity_id("switch", DOMAIN, entry.entry_id)
+            hass.async_create_task(hass.services.async_call("switch", "turn_off", {"entity_id": switch}))
+
         entry.runtime_data.alarms = [
             Alarm(
                 hass,
@@ -119,6 +123,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
                 phone,
                 entry.options[CONF_NOISE],
                 entry.options[CONF_FAULT],
+                entry.options.get(CONF_ACTIVE, True),
+                turn_off,
             )
             for phone in entry.options[CONF_PHONES]
         ]
