@@ -112,13 +112,23 @@ Du brauchst den [ESPHome Device Builder](https://esphome.io/guides/getting_start
 
 ### WLAN später ändern
 
-Zieht das Babyphone um oder hast du oben kein WLAN eingetragen, geht es am Handy:
+Zieht das Babyphone um oder hast du oben kein WLAN eingetragen, gibt es drei Wege. Ein neu eingetragenes WLAN ersetzt dabei das alte.
+
+**Aus Home Assistant, per Bluetooth.** Dafür braucht Home Assistant Bluetooth oder einen [Bluetooth-Proxy](https://esphome.io/components/bluetooth_proxy) in der Nähe des Babyphones.
+
+1. Das Babyphone einstecken und etwa 90 Sekunden warten.
+2. In Home Assistant *Einstellungen > Geräte & Dienste* öffnen. Dort erscheint ein neues Gerät über **Improv via BLE**. Auf *Hinzufügen* tippen, Name und Passwort des WLANs eintragen.
+3. Wenn Home Assistant dich dazu auffordert, am Babyphone einmal kurz **BOOT** drücken. Ohne diesen Druck nimmt es kein WLAN an.
+
+Steht das WLAN, schaltet das Babyphone Bluetooth wieder aus.
+
+**Am Handy:**
 
 1. Das Babyphone einstecken und etwa 90 Sekunden warten.
 2. Am Handy das WLAN **Babyphone einrichten** wählen und das Passwort eingeben, das du dir ausgedacht hast.
 3. Auf der Seite, die sich öffnet, dein WLAN auswählen und dessen Passwort eintragen. Öffnet sie sich nicht, rufe `http://192.168.4.1` auf.
 
-Am Computer geht es auch über das USB-Kabel auf [web.esphome.io](https://web.esphome.io). Findet das Babyphone sein WLAN später 90 Sekunden lang nicht, öffnet es wieder das eigene. Es heißt immer wie dein Gerät (`friendly_name`) mit dem Zusatz „einrichten“.
+**Am Computer** über das USB-Kabel auf [web.esphome.io](https://web.esphome.io). Findet das Babyphone sein WLAN später 90 Sekunden lang nicht, öffnet es wieder das eigene. Es heißt immer wie dein Gerät (`friendly_name`) mit dem Zusatz „einrichten“.
 
 ## In Home Assistant einrichten
 
