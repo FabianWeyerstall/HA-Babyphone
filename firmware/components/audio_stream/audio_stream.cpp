@@ -275,7 +275,7 @@ void AudioStreamComponent::loop() {
 
   // Wie knapp war es seit dem Start? Nur melden, wenn es knapper wurde als je zuvor.
   const uint32_t now = millis();
-  if (now - this->memory_checked_ >= 60 * 1000) {
+  if (now - this->memory_checked_ >= 10 * 1000) {
     this->memory_checked_ = now;
     const size_t least = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
     if (least + 1024 <= this->least_memory_) {

@@ -23,12 +23,13 @@ esp32:
   flash_size: 4MB
   framework:
     type: esp-idf
-    # Bei schwachem Empfang stauen sich im WLAN Pakete, im Test blieben dabei nur 3 KB Speicher frei. Der Ton braucht
-    # nur 8 KB/s, deshalb genügen hier weniger Pakete als ab Werk (10, 32 und 32, je bis zu 1,6 KB).
+    # Bei schwachem Empfang stauen sich im WLAN Pakete, im Test blieben dabei nur 200 Bytes Speicher frei. Der Ton
+    # braucht nur 8 KB/s, deshalb genügen hier weniger Pakete als ab Werk (10, 32 und 32, je bis zu 1,6 KB).
     sdkconfig_options:
       CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM: "6"
       CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM: "12"
-      CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM: "16"
+      CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM: "12"
+      CONFIG_LWIP_SO_LINGER: y     # abgerissene Verbindungen geben ihren Speicher sofort frei
 
 i2s_audio:
   - id: i2s_mic
