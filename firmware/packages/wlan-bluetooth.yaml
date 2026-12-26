@@ -56,4 +56,5 @@ script:
           condition:
             lambda: return esp32_ble_server::global_ble_server->get_client_count() == 0;
           timeout: 3s
+      - delay: 1s                  # die Funkverbindung schließt etwas später als gemeldet
       - ble.disable:
