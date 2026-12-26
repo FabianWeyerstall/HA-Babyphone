@@ -1,4 +1,4 @@
-"""Schalter für alle Mitteilungen eines Babyphones."""
+"""Schalter für die Überwachung durch ein Babyphone."""
 
 from typing import Any
 
@@ -17,7 +17,7 @@ async def async_setup_entry(
 
 
 class Notifications(SwitchEntity):
-    """Aus heißt: keine Alarme und keine Warnungen. Steht in den Optionen und übersteht so jeden Neustart."""
+    """Aus heißt: keine Alarme und keine Warnungen, nur eine Info beim Anschließen. Steht in den Optionen und übersteht so jeden Neustart."""
 
     _attr_has_entity_name = True
     _attr_translation_key = "notifications"
