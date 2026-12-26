@@ -4,6 +4,11 @@ substitutions:
   boot_pin: GPIO9                 # BOOT-Taste für das Testgeräusch
   zuhoerer: "2"
 
+esp32:
+  framework:
+    sdkconfig_options:
+      CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM: "8"  # der C3 hat weniger Speicher als der S3
+
 packages:
   board: !include packages/supermini.yaml
   kern: !include packages/kern.yaml

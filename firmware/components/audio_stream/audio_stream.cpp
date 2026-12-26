@@ -6,6 +6,7 @@
 #include "esphome/core/log.h"
 
 #include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 
 #include <esp_heap_caps.h>
 #include <esp_random.h>
@@ -336,6 +337,11 @@ static constexpr size_t PACKED_BUFFER = 40 * ADPCM_BLOCK;  // 1,3 s
 
 bool AudioStreamComponent::has_memory(size_t extra) {
   return heap_caps_get_free_size(MALLOC_CAP_INTERNAL) >= MEMORY_RESERVE + extra;
+}
+
+void AudioStreamComponent::wait_for_memory(uint32_t limit_ms) {
+  for (uint32_t waited = 0; waited < limit_ms && !has_memory(); waited += 20)
+    vTaskDelay(pdMS_TO_TICKS(20));
 }
 
 int AudioStreamComponent::open_listener(Via via, bool adpcm) {
