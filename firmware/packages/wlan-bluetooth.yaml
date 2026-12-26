@@ -1,0 +1,41 @@
+# =====================================================================
+#  WLAN aus Home Assistant eintragen, per Bluetooth
+#
+#  Findet das Babyphone 90 Sekunden lang kein bekanntes WLAN, schaltet es Bluetooth ein. Home Assistant meldet dann ein
+#  neues Gerät ("Improv via BLE"). Dort WLAN und Passwort eintragen und am Babyphone einmal kurz BOOT drücken.
+#  Der Druck gilt eine Minute, ohne ihn nimmt es nichts an. Home Assistant braucht Bluetooth in der Nähe.
+#
+#  Sobald das WLAN steht, geht Bluetooth wieder aus. Speicher und Antenne gehören dann ganz dem Ton.
+#  Braucht das Paket testtaste.yaml.
+# =====================================================================
+esp32_ble:
+  enable_on_boot: false
+  max_connections: 1             # nur Home Assistant verbindet sich, das spart Speicher
+
+improv_ble:
+  authorizer: boot_taste
+  wifi_timeout: 90s
+
+interval:
+  - interval: 5s
+    then:
+      - if:
+          condition:
+            and:
+              - not: ble.enabled
+              - for:
+                  time: 90s
+                  condition:
+                    not: wifi.connected
+          then:
+            - ble.enable:
+      - if:
+          condition:
+            and:
+              - ble.enabled
+              # Improv meldet Home Assistant nach dem Verbinden noch 10 Sekunden lang den Erfolg
+              - for:
+                  time: 20s
+                  condition: wifi.connected
+          then:
+            - ble.disable:
