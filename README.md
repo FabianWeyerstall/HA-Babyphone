@@ -35,14 +35,22 @@ Eine eigene Handy-App brauchst du nicht. Für Mitteilungen genügt die normale H
 
 | Teil | Hinweis |
 | --- | --- |
-| ESP32-S3 Super Mini (empfohlen) oder ESP32-C3 Super Mini | 4 MB Flash. Der C3 hat wenig Speicher, bei schwachem WLAN stockt der Ton dort eher. |
+| Board, siehe unten | am besten ESP32-S3 Super Mini |
 | Mikrofonmodul INMP441 | digital, I2S |
 | 6 dünne Kabel | möglichst unter 10 cm |
 | USB-C-Kabel und Netzteil | Das Kabel muss Daten übertragen können. |
 
+**Welches Board?**
+
+| Board | Wann | Vorlage |
+| --- | --- | --- |
+| ESP32-S3 Super Mini | **Empfohlen.** Klein und passt ins Gehäuse. | `babyphone-s3.yaml` |
+| ESP32-S3-DevKitC-1 N16R8 | Wenn der WLAN-Empfang am Platz des Babyphones schlecht ist. Es ist größer und passt nicht ins Gehäuse. Andere Ausführungen als N16R8 brauchen eine eigene Vorlage. | `babyphone-devkit.yaml` |
+| ESP32-C3 Super Mini | Nur, wenn du ihn schon hast. Er hat wenig Speicher: Bei mehreren aktiven Verbindungen gleichzeitig kann es zu Problemen kommen, zum Beispiel stockt der Ton oder das Babyphone nimmt keine weitere Verbindung an. | `babyphone-c3.yaml` |
+
 ### Verkabelung
 
-| INMP441 | Super Mini |
+| INMP441 | Board |
 | --- | --- |
 | VDD | 3V3 (**nicht** 5V) |
 | GND | GND |
@@ -51,11 +59,11 @@ Eine eigene Handy-App brauchst du nicht. Für Mitteilungen genügt die normale H
 | SCK | 5 |
 | SD | 6 |
 
-Die Belegung ist bei beiden Boards gleich, aber die Pins sitzen an anderen Stellen. Halte die kleine Öffnung des Mikrofons frei, dort kommt der Schall hinein.
+Die Pin-Nummern sind bei allen Boards gleich, nur sitzen sie an anderen Stellen. Beim DevKit richtest du dich nach dem Aufdruck. Halte die kleine Öffnung des Mikrofons frei, dort kommt der Schall hinein.
 
-| ESP32-C3 Super Mini | ESP32-S3 Super Mini |
+| ESP32-S3 Super Mini | ESP32-C3 Super Mini |
 | --- | --- |
-| <img src="bilder/verkabelung-c3.png" alt="Verkabelung ESP32-C3 Super Mini mit INMP441" width="400"> | <img src="bilder/verkabelung-s3.png" alt="Verkabelung ESP32-S3 Super Mini mit INMP441" width="400"> |
+| <img src="bilder/verkabelung-s3.png" alt="Verkabelung ESP32-S3 Super Mini mit INMP441" width="400"> | <img src="bilder/verkabelung-c3.png" alt="Verkabelung ESP32-C3 Super Mini mit INMP441" width="400"> |
 
 ### Gehäuse
 
@@ -92,7 +100,7 @@ Du brauchst den [ESPHome Device Builder](https://esphome.io/guides/getting_start
    ```
 
    Nimm für jedes Babyphone ein eigenes Einrichtungs-Passwort und gib es nicht weiter. Wer es kennt und in der Nähe ist, kann WLAN und Firmware ändern, sobald das Babyphone sein eigenes WLAN öffnet.
-2. **Neues Gerät anlegen** und den Inhalt durch diese Zeilen ersetzen. Für das S3-Board schreibst du `babyphone-s3.yaml`.
+2. **Neues Gerät anlegen** und den Inhalt durch diese Zeilen ersetzen. Hast du ein anderes Board als den S3 Super Mini, tausche `babyphone-s3.yaml` gegen die Vorlage aus der [Tabelle oben](#teile).
 
    ```yaml
    substitutions:
@@ -102,7 +110,7 @@ Du brauchst den [ESPHome Device Builder](https://esphome.io/guides/getting_start
      einrichten_passwort: !secret babyphone_einrichten_passwort
 
    packages:
-     babyphone: github://FabianWeyerstall/HA-Babyphone/firmware/babyphone-c3.yaml@main
+     babyphone: github://FabianWeyerstall/HA-Babyphone/firmware/babyphone-s3.yaml@main
 
    wifi:
      ssid: !secret wifi_ssid

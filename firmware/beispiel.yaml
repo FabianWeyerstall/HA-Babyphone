@@ -5,7 +5,7 @@ substitutions:
   einrichten_passwort: !secret babyphone_einrichten_passwort
 
 packages:
-  babyphone: github://FabianWeyerstall/HA-Babyphone/firmware/babyphone-c3.yaml@main
+  babyphone: github://FabianWeyerstall/HA-Babyphone/firmware/babyphone-s3.yaml@main
 
 wifi:
   ssid: !secret wifi_ssid
