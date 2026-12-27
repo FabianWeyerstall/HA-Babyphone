@@ -1,0 +1,23 @@
+# Babyphone für Home Assistant mit ESP32-S3-DevKitC-1 (N16R8: 16 MB Flash, 8 MB PSRAM) und INMP441
+#
+# Verdrahtung wie beim Super Mini (packages/supermini.yaml). GPIO35 bis 37 gehören bei diesem Modul dem PSRAM.
+# Am Kabel aufspielen über die Buchse "USB", nicht über "UART".
+substitutions:
+  board: esp32s3
+  boot_pin: GPIO0                 # BOOT-Taste für das Testgeräusch
+  zuhoerer: "4"
+
+esp32:
+  flash_size: 16MB
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+packages:
+  board: !include packages/supermini.yaml
+  kern: !include packages/kern.yaml
+  taste: !include packages/testtaste.yaml
+  wlan: !include packages/wlan-einrichten.yaml
+  bluetooth: !include packages/wlan-bluetooth.yaml
+  home_assistant: !include packages/home-assistant.yaml
