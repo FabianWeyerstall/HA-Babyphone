@@ -223,6 +223,7 @@ const TAB = Math.random().toString(36).slice(2);
 const TAB_KEY = "babyphone-tab"; // bleibt beim Neuladen, aber nicht in einem zweiten Tab
 const BEAT = 15000; // ms zwischen zwei Lebenszeichen an Home Assistant
 const HOLD = 20000; // ms, so lange läuft der Ton nach einem Geräusch weiter
+const RESUME = 12 * 3600e3; // ms, danach startet eine vergessene nicht mehr von selbst
 const SETTLE = 45000; // ms, so lange brauchen die Babyphones nach einem Neustart von Home Assistant
 const BEEP = 20000; // ms zwischen zwei Warntönen
 
@@ -286,7 +287,8 @@ class Station extends EventTarget {
     if (!this.running) {
       const saved = JSON.parse(localStorage.getItem(STATION_KEY) ?? "{}");
       const mine = saved.tab && saved.tab === sessionStorage.getItem(TAB_KEY);
-      if (saved.running && (mine || Date.now() - saved.at > 2 * BEAT)) this._run(hass);
+      const age = Date.now() - saved.at;
+      if (saved.running && age < RESUME && (mine || age > 2 * BEAT)) this._run(hass);
     }
     await this._ask(hass, "list").catch(() => {});
   }
@@ -896,7 +898,7 @@ class BabyphoneView extends HTMLElement {
     });
     on("test", "onclick", async () => {
       await this._call("button", "press", { entity_id: id.test });
-      if (this._off) return "Das Babyphone tut jetzt so, als würde dein Kind weinen. Die Überwachung ist aus, deshalb kommt keine Mitteilung.";
+      if (this._off) return "Das Babyphone tut jetzt so, als würde dein Kind weinen. Die Überwachung ist aus, deshalb schickt Home Assistant keine Mitteilung.";
       if (!this._phone.phones) return "Das Babyphone tut jetzt so, als würde dein Kind weinen. Es ist kein Handy ausgewählt, deshalb kommt keine Mitteilung.";
       if (!this._phone.reports.noise) return "Das Babyphone tut jetzt so, als würde dein Kind weinen. Mitteilungen bei Geräuschen sind ausgeschaltet, deshalb kommt keine.";
       return `Das Babyphone tut jetzt so, als würde dein Kind weinen. Gleich kommt eine Mitteilung aufs Handy.${this._mine ? "" : " Zu hören ist das Weinen nur beim Mithören."}`;
@@ -1032,7 +1034,7 @@ class BabyphoneView extends HTMLElement {
   }
 
   _hint(mood) {
-    if (this._off) return `Du bekommst keine Mitteilung, wenn dein Kind weint.${this._micFault ? " Das Mikrofon liefert gerade keinen Ton." : ""}`;
+    if (this._off) return `Home Assistant meldet sich nicht, wenn dein Kind weint.${this._micFault ? " Das Mikrofon liefert gerade keinen Ton." : ""}`;
     if (!this._phone.phones) return `Kein Handy ausgewählt.${this._full ? " Du bekommst keine Mitteilungen. Auswählen kannst du es unter Einstellungen > Geräte & Dienste > Babyphone." : ""}`;
     if (this._phone.silent) return this._phone.phones === 1 ? "Mitteilungen kommen auf dem Handy nicht an." : "Mitteilungen kommen nicht auf allen Handys an.";
     if (!this._full) return "";
