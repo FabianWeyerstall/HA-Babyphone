@@ -1,10 +1,14 @@
 """Findet Entitäten und Aktionen des Babyphones, das ESPHome schon eingebunden hat."""
 
+import time
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from .const import NAMES
+
+BLUETOOTH_SEEN = 90  # Sekunden. Wer sendet, tut das mehrmals je Sekunde, aber nicht jeder Empfänger hört alles.
 
 
 @callback
@@ -36,3 +40,26 @@ def action(hass: HomeAssistant, device_id: str, name: str) -> str | None:
         if hass.services.has_service("esphome", service):
             return service
     return None
+
+
+@callback
+def nearby(hass: HomeAssistant, device_id: str) -> bool:
+    """Home Assistant empfängt das Babyphone gerade über Bluetooth. Es hat also Strom, auch wenn das WLAN fehlt."""
+    if "bluetooth" not in hass.config.components:
+        return False
+    from homeassistant.components import bluetooth  # noqa: PLC0415, nur wer Bluetooth hat, braucht es
+
+    entry = esphome_entry(hass, device_id)
+    device = dr.async_get(hass).async_get(device_id)
+    names = {entry.data.get("device_name")} if entry else set()
+    # Espressif zählt für Bluetooth zwei Adressen weiter als fürs WLAN
+    macs = {
+        dr.format_mac(f"{int(mac.replace(':', ''), 16) + 2:012x}")
+        for kind, mac in (device.connections if device else ())
+        if kind == dr.CONNECTION_NETWORK_MAC
+    }
+    now = time.monotonic()
+    return any(
+        now - info.time < BLUETOOTH_SEEN and (info.name in names or dr.format_mac(info.address) in macs)
+        for info in bluetooth.async_discovered_service_info(hass, connectable=False)
+    )

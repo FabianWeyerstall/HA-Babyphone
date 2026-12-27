@@ -20,6 +20,8 @@ TEXTS = {
     "offline": "Keine Verbindung zum Babyphone. Du wirst gerade nicht gewarnt, wenn dein Kind weint.",
     "mic": "Das Mikrofon liefert keinen Ton. Bitte Babyphone prüfen.",
 }
+# Statt "offline", wenn Home Assistant es noch über Bluetooth empfängt
+NO_WIFI = "Das Babyphone hat Strom, kommt aber nicht ins WLAN. Du wirst gerade nicht gewarnt, wenn dein Kind weint."
 UNSTABLE = {
     "offline": "Verbindung instabil: Sie bricht immer wieder ab. Du wirst nur zeitweise gewarnt, wenn dein Kind weint.",
     "mic": "Das Mikrofon setzt immer wieder aus. Du wirst nur zeitweise gewarnt, wenn dein Kind weint.",
