@@ -9,4 +9,5 @@ packages:
   kern: !include packages/kern.yaml
   taste: !include packages/testtaste.yaml
   wlan: !include packages/wlan-einrichten.yaml
+  bluetooth: !include packages/wlan-bluetooth.yaml
   home_assistant: !include packages/home-assistant.yaml

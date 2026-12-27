@@ -1,0 +1,60 @@
+# =====================================================================
+#  WLAN aus Home Assistant eintragen, per Bluetooth
+#
+#  Kennt das Babyphone kein WLAN, schaltet es gleich nach dem Start Bluetooth ein. Findet es sein WLAN nicht, dauert es
+#  90 Sekunden. Home Assistant bietet dann ein neues Gerät an ("Improv via BLE"). Dort WLAN und Passwort eintragen und am
+#  Babyphone einmal kurz BOOT drücken. Der Druck gilt eine Minute, ohne ihn nimmt es nichts an. Home Assistant braucht
+#  einen Bluetooth-Empfänger in der Nähe, der auch Verbindungen aufbauen kann.
+#
+#  Sobald das WLAN steht, geht Bluetooth wieder aus. Speicher und Antenne gehören dann ganz dem Ton.
+#  Braucht das Paket testtaste.yaml.
+# =====================================================================
+esp32_ble:
+  enable_on_boot: false
+  max_connections: 1             # nur Home Assistant verbindet sich, das spart Speicher
+
+improv_ble:
+  authorizer: boot_taste
+  wifi_timeout: 90s
+
+interval:
+  - interval: 5s
+    then:
+      - if:
+          condition:
+            and:
+              - not: ble.enabled
+              - or:
+                  - lambda: return !wifi::global_wifi_component->has_sta();
+                  - for:
+                      time: 90s
+                      condition:
+                        not: wifi.connected
+          then:
+            - ble.enable:
+      - if:
+          condition:
+            and:
+              - ble.enabled
+              # Improv meldet Home Assistant nach dem Verbinden noch 10 Sekunden lang den Erfolg
+              - for:
+                  time: 20s
+                  condition: wifi.connected
+          then:
+            - script.execute: bluetooth_aus
+
+script:
+  - id: bluetooth_aus
+    mode: single
+    then:
+      # Erst trennen: Ist Home Assistant beim Ausschalten noch verbunden, hängt das Babyphone 5 Sekunden
+      - lambda: |-
+          auto *server = esp32_ble_server::global_ble_server;
+          for (uint8_t i = 0; i < server->get_client_count(); i++)
+            esp_ble_gatts_close(server->get_gatts_if(), server->get_clients()[i]);
+      - wait_until:
+          condition:
+            lambda: return esp32_ble_server::global_ble_server->get_client_count() == 0;
+          timeout: 3s
+      - delay: 1s                  # die Funkverbindung schließt etwas später als gemeldet
+      - ble.disable:

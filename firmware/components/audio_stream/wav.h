@@ -61,6 +61,8 @@ void send_wav(Stream *stream, int listener, bool adpcm, Send &&send, Go &&go) {
     have += got;
     if (have == 0 || (adpcm && have < want))
       continue;
+    // Der Ton hat 1,3 s Vorrat und darf warten. So bleibt Speicher fuer Meldungen und neue Verbindungen.
+    stream->wait_for_memory(300);
     if (!send(chunk, have))
       return;
     have = 0;
