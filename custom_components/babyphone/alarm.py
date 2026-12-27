@@ -24,6 +24,7 @@ FAULT_RETRIES = 60
 # Bei ausgeschalteter Überwachung: so lange muss es weg gewesen sein, damit es als neu angeschlossen gilt ...
 AWAY = 60
 STABLE = 5  # ... und so lange wieder da
+UPTIME = 70  # ältere Firmware nennt ihre Laufzeit nur jede Minute
 
 # Löscht gerade eine alte Störung vom Handy. Die neue muss warten, sonst verschwindet sie gleich mit.
 _clearing: dict[str, asyncio.Task] = {}
@@ -57,12 +58,15 @@ class Alarm:
         self._faults = Faults()
         self._latest: dict[str, object] = {}  # die neueste Mitteilung je Art
         self.failing = False  # die letzte Mitteilung kam nicht an
+        self._uptime: tuple[float, float] | None = None  # Laufzeit des Babyphones und wann sie ankam
         self._stop: list[Callable[[], None]] = [
             async_track_state_change_event(
                 hass, [entities["noise"], entities["mic_fault"]], self._on_state
             ),
             hass.bus.async_listen("mobile_app_notification_action", self._on_action),
         ]
+        if "uptime" in entities:
+            self._stop.append(async_track_state_change_event(hass, [entities["uptime"]], self._on_uptime))
         watches = (
             (active and noise, self._watch_noise),
             (active and fault, self._watch_fault),
@@ -90,6 +94,17 @@ class Alarm:
         # Auch kurze Aussetzer zählen, während gerade eine Mitteilung unterwegs ist
         self._faults.see(self._fault(), time.monotonic())
         self._wake()
+
+    @callback
+    def _on_uptime(self, event: Event) -> None:
+        try:
+            uptime = float(event.data["new_state"].state)
+        except (AttributeError, ValueError):
+            return
+        # Nach dem Verbinden steht erst noch der alte Wert da
+        if self._uptime is None or uptime != self._uptime[0]:
+            self._uptime = (uptime, time.monotonic())
+            self._wake()
 
     @callback
     def _on_action(self, event: Event) -> None:
@@ -188,6 +203,17 @@ class Alarm:
                 except TimeoutError:
                     pass
 
+    async def _restarted(self, since: float) -> bool:
+        """Hatte es zwischendurch keinen Strom? Nach einem WLAN-Ausfall läuft es länger, als es weg war."""
+
+        def known() -> bool:
+            return self._uptime is not None and self._uptime[1] > since
+
+        if "uptime" not in self._entities or not await self._wait(known, UPTIME):
+            return True  # lieber eine Info zu viel
+        uptime, at = self._uptime
+        return at - uptime > since - STABLE
+
     async def _watch_connected(self) -> None:
         """Überwachung aus: Weg sein ist keine Störung, nur das Anschließen eine Info wert."""
 
@@ -202,11 +228,11 @@ class Alarm:
                 gone = time.monotonic() - since
                 if not await self._wait(away, STABLE):
                     break
-            if gone < AWAY:
+            if gone < AWAY or not await self._restarted(since):
                 continue
             for _ in range(NOISE_RETRIES):
                 if away() or await self._notify(
-                    "CONNECTED", self._name(), "Babyphone ist verbunden. Die Überwachung ist aus.", info=True
+                    "CONNECTED", self._name(), "Babyphone ist verbunden. Die Überwachung in Home Assistant ist aus.", info=True
                 ):
                     break
                 await asyncio.sleep(RETRY)
