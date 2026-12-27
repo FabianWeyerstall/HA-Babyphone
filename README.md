@@ -120,7 +120,7 @@ Zieht das Babyphone um oder hast du oben kein WLAN eingetragen, gibt es drei Weg
 
 1. Das Babyphone einstecken. Kennt es noch kein WLAN, ist es nach wenigen Sekunden bereit, sonst nach etwa 90 Sekunden.
 2. In Home Assistant *Einstellungen > Geräte & Dienste* öffnen. Dort erscheint ein neues Gerät über **Improv via BLE**. Auf *Hinzufügen* tippen, Name und Passwort des WLANs eintragen. Erscheint es nicht von selbst, wähle *Integration hinzufügen > Improv via BLE*.
-3. Wenn Home Assistant dich dazu auffordert, am Babyphone einmal kurz **BOOT** drücken. Ohne diesen Druck nimmt es kein WLAN an.
+3. Wenn Home Assistant dich dazu auffordert, am Babyphone einmal kurz die Taste **OK** drücken (auf der Platine: BOOT). Ohne diesen Druck nimmt es kein WLAN an.
 
 Steht das WLAN, schaltet das Babyphone Bluetooth wieder aus.
 
