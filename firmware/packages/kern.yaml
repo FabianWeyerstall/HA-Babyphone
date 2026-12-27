@@ -10,7 +10,6 @@ substitutions:
   name: babyphone
   friendly_name: Babyphone
   versie: "4.5.0"
-  api_schluessel: ${api_schluessel}  # für Home Assistant und zum Aufspielen über WLAN
 
 esphome:
   name: ${name}
