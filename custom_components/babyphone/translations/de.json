@@ -13,8 +13,8 @@
           "fault": "Bei Störungen warnen"
         },
         "data_description": {
-          "phones": "Handys mit der Home-Assistant-App. Jedes ausgewählte bekommt Mitteilungen.",
-          "noise": "Sofort und dann jede Minute, solange es laut bleibt. Mit „Verstanden“ hört es auf.",
+          "phones": "Handys mit der Home-Assistant-App. Jedes ausgewählte bekommt Mitteilungen. Ein Tablet als Elternstation musst du nicht auswählen.",
+          "noise": "Sofort und dann jede Minute, solange es laut bleibt. Mit „Verstanden“ hört es auf. Nur solange die Überwachung an ist.",
           "fault": "Wenn das Babyphone nicht erreichbar ist oder das Mikrofon keinen Ton liefert."
         }
       },
@@ -40,8 +40,8 @@
           "fault": "Bei Störungen warnen"
         },
         "data_description": {
-          "phones": "Handys mit der Home-Assistant-App. Jedes ausgewählte bekommt Mitteilungen.",
-          "noise": "Sofort und dann jede Minute, solange es laut bleibt. Mit „Verstanden“ hört es auf.",
+          "phones": "Handys mit der Home-Assistant-App. Jedes ausgewählte bekommt Mitteilungen. Ein Tablet als Elternstation musst du nicht auswählen.",
+          "noise": "Sofort und dann jede Minute, solange es laut bleibt. Mit „Verstanden“ hört es auf. Nur solange die Überwachung an ist.",
           "fault": "Wenn das Babyphone nicht erreichbar ist oder das Mikrofon keinen Ton liefert."
         }
       }

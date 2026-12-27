@@ -157,6 +157,9 @@ void AudioServer::serve_(int sock) {
       [sock](const void *data, size_t len) { return send_all(sock, data, len); },
       [this]() { return this->enabled_.load(); });
   this->stream_->close_listener(listener);
+  // Abgerissen oder abgeschaltet: Was noch unterwegs ist, soll keinen Speicher mehr halten
+  const struct linger now {1, 0};
+  setsockopt(sock, SOL_SOCKET, SO_LINGER, &now, sizeof(now));
 }
 
 }  // namespace esphome::ha_audio

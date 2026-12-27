@@ -13,8 +13,8 @@
           "fault": "Warn about faults"
         },
         "data_description": {
-          "phones": "Phones with the Home Assistant app. Each selected phone gets notifications.",
-          "noise": "At once and then every minute while it stays loud. Tap “Verstanden” to stop.",
+          "phones": "Phones with the Home Assistant app. Each selected phone gets notifications. A tablet used as a parent station does not need to be selected.",
+          "noise": "At once and then every minute while it stays loud. Tap “Verstanden” to stop. Only while monitoring is on.",
           "fault": "When the baby monitor cannot be reached or the microphone delivers no sound."
         }
       },
@@ -40,8 +40,8 @@
           "fault": "Warn about faults"
         },
         "data_description": {
-          "phones": "Phones with the Home Assistant app. Each selected phone gets notifications.",
-          "noise": "At once and then every minute while it stays loud. Tap “Verstanden” to stop.",
+          "phones": "Phones with the Home Assistant app. Each selected phone gets notifications. A tablet used as a parent station does not need to be selected.",
+          "noise": "At once and then every minute while it stays loud. Tap “Verstanden” to stop. Only while monitoring is on.",
           "fault": "When the baby monitor cannot be reached or the microphone delivers no sound."
         }
       }

@@ -14,7 +14,7 @@ api:
     key: ${api_schluessel}
   actions:
     # Für die Integration HA-Babyphone: öffnet den Ton für 90 Sekunden und nennt die Adresse. Sie fragt beim Zuhören
-    # immer wieder nach. Danach gilt wieder, was am Schalter "Mithören in Home Assistant" eingestellt ist.
+    # immer wieder nach. Danach gilt wieder, was am Schalter "Ton dauerhaft freigeben" eingestellt ist.
     - action: ton_oeffnen
       then:
         - script.execute: ton_frist
@@ -44,7 +44,7 @@ switch:
   # mitschneidet, den Ton hören. Alarme und Einstellungen in Home Assistant sind davon unabhängig.
   - platform: template
     id: ha_mithoeren
-    name: "Mithören in Home Assistant (unverschlüsselt)"
+    name: "Ton dauerhaft freigeben (unverschlüsselt, wird nur für go2rtc benötigt)"
     icon: mdi:lock-open-variant
     entity_category: config
     optimistic: true
@@ -70,7 +70,7 @@ number:
     on_value:
       - component.update: empfindlichkeit
 
-# Dieselben Stufen wie in der App. "Eigener Wert" lässt die Alarmschwelle, wie sie ist.
+# Dieselben Stufen wie in der App (Sensitivity in Models.swift). "Eigener Wert" lässt die Alarmschwelle, wie sie ist.
 select:
   - platform: template
     id: empfindlichkeit

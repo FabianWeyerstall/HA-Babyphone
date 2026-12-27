@@ -19,13 +19,17 @@ from homeassistant.helpers.event import async_track_entity_registry_updated_even
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
+from homeassistant.util.hass_dict import HassKey
 
 from .alarm import Alarm
 from .audio import Audio
 from .const import CONF_ACTIVE, CONF_DEVICE, CONF_FAULT, CONF_NOISE, CONF_PHONES, DOMAIN, PANEL
-from .device import action, entities
+from .device import action, entities, nearby
 from .push import notify_service
 from .reach import watch
+from .station import Stations
+
+STATIONS: HassKey[Stations] = HassKey(f"{DOMAIN}_stations")
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -66,9 +70,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ]
     )
     hass.data[DOMAIN] = f"{url}?v={version}"
+    hass.data[STATIONS] = Stations(hass)
+    await hass.data[STATIONS].load()
     frontend.add_extra_js_url(hass, hass.data[DOMAIN])
     websocket_api.async_register_command(hass, ws_list)
     websocket_api.async_register_command(hass, ws_listen)
+    websocket_api.async_register_command(hass, ws_station)
     return True
 
 
@@ -125,12 +132,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
                 entry.options[CONF_FAULT],
                 entry.options.get(CONF_ACTIVE, True),
                 turn_off,
+                lambda: nearby(hass, device_id),
             )
             for phone in entry.options[CONF_PHONES]
         ]
 
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SWITCH])
     entry.async_on_unload(async_at_started(hass, start_alarms))
+    entry.async_on_unload(async_at_started(hass, lambda _hass: hass.data[STATIONS].watch()))
     if "level" in found:
         entry.async_create_background_task(
             hass, watch(hass, device_id, found["level"]), "babyphone reach"
@@ -155,6 +164,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool
     ir.async_delete_issue(hass, DOMAIN, f"no_push_{entry.entry_id}")
     if not [e for e in hass.config_entries.async_loaded_entries(DOMAIN) if e is not entry]:
         frontend.async_remove_panel(hass, PANEL)
+        hass.data[STATIONS].close()
     return True
 
 
@@ -184,6 +194,8 @@ def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
                 "name": _name(hass, entry),
                 "phones": len(entry.options[CONF_PHONES]),
                 "silent": _silent(hass, entry),
+                "nearby": nearby(hass, entry.data[CONF_DEVICE]),
+                "reports": {"noise": entry.options[CONF_NOISE], "fault": entry.options[CONF_FAULT]},
                 "entities": {
                     **entities(hass, entry.data[CONF_DEVICE]),
                     "notify": er.async_get(hass).async_get_entity_id("switch", DOMAIN, entry.entry_id),
@@ -227,3 +239,30 @@ def ws_listen(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
 
     connection.send_result(msg["id"])
     connection.subscriptions[msg["id"]] = entry.runtime_data.audio.listen(send)
+
+
+@callback
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "babyphone/station",
+        vol.Required("action"): vol.In(["list", "start", "alive", "end"]),
+        vol.Optional("station", default=""): vol.All(str, vol.Length(max=64)),
+        vol.Optional("name", default="Tablet"): vol.All(str, vol.Length(min=1, max=40)),
+        vol.Optional("replace", default=False): bool,
+    }
+)
+def ws_station(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Elternstation starten, am Leben halten oder beenden. Antwortet mit allen, die laufen."""
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if not any(_allowed(hass, connection, entry) for entry in entries):
+        raise Unauthorized
+    stations = hass.data[STATIONS]
+    running = True
+    match msg["action"]:
+        case "start":
+            stations.start(msg["station"], msg["name"], msg["replace"])
+        case "alive":
+            running = stations.alive(msg["station"], msg["name"])
+        case "end":
+            stations.end(msg["station"])
+    connection.send_result(msg["id"], {"running": running, "stations": stations.overview()})
