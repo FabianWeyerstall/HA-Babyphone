@@ -12,7 +12,7 @@ from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .const import DOMAIN, PANEL
-from .faults import Faults
+from .faults import NO_WIFI, TEXTS, Faults
 from .push import RETRY, send
 
 _LOGGER = logging.getLogger(__name__)
@@ -43,6 +43,7 @@ class Alarm:
         fault: bool,
         active: bool,
         turn_off: Callable[[], None],
+        nearby: Callable[[], bool],
     ) -> None:
         self._hass = hass
         self._entry_id = entry_id
@@ -50,6 +51,7 @@ class Alarm:
         self._entities = entities
         self._phone = phone
         self._turn_off = turn_off
+        self._nearby = nearby
         self._changed = asyncio.Event()
         self._confirmed = False  # "Verstanden" zum laufenden Geräusch
         self._faults = Faults()
@@ -170,6 +172,8 @@ class Alarm:
                 continue
             if message:
                 text, quiet = message
+                if text == TEXTS["offline"] and self._nearby():
+                    text = NO_WIFI
                 title = self._name() if quiet else f"{self._name()} gestört"
                 tries -= 1
                 if await self._notify("FAULT", title, text, quiet=quiet) or not tries:

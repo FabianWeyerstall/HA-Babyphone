@@ -7,9 +7,10 @@
 # =====================================================================
 substitutions:
   verstaerkung: "4"              # +12 dB, damit auch Leises sauber ankommt
-  # INMP441: 94 dB Schalldruck = -26 dBFS, also 120 dB minus 12 dB Verstärkung.
+  # INMP441: 94 dB Schalldruck = -26 dBFS. Das Datenblatt rechnet einen vollen Sinus als 0 dB, hier sind es -3 dB.
+  # Also 123 dB minus 12 dB Verstärkung.
   # Die dB-Werte sind damit ungefähre Werte, kein geeichtes Messgerät.
-  pegel_abgleich: "108"
+  pegel_abgleich: "111"
 
 esphome:
   on_boot:

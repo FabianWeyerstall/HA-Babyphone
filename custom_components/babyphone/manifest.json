@@ -2,6 +2,7 @@
   "domain": "babyphone",
   "name": "Babyphone",
   "after_dependencies": [
+    "bluetooth",
     "esphome",
     "mobile_app",
     "recorder"
