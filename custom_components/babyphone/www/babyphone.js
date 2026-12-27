@@ -208,7 +208,7 @@ const player = new Player();
 
 // Farben, Schrift und Berge wie in der Babyphone-App (Theme.swift, MonitorView.swift)
 const C = {
-  night: "#161b45", hill: "#3a45a0", farHill: "#2a3377", butter: "#ffe094", ink: "#14183a", alarm: "#ff9a3c",
+  night: "#161b45", hill: "#3a45a0", farHill: "#2a3377", butter: "#ffe094", ink: "#14183a", alarm: "#ff9a3c", online: "#1f9d48",
   alarmHill: "#e5761a", danger: "#be222c", dangerFar: "#a31a23", dangerHill: "#8a121b",
 };
 const LOOKS = {
@@ -254,12 +254,13 @@ const STYLE = `
     background: color-mix(in srgb, currentColor 14%, transparent); }
   .toggle { background: none; }
   .phones { position: relative; display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 24px 0; }
-  .phones button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 16px; font-weight: 700;
+  .phones button { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 6px 18px 6px 16px; border-radius: 26px; font-size: 16px; line-height: 1.15; font-weight: 700; text-align: left;
     background: color-mix(in srgb, currentColor 14%, transparent); }
   .phones button[aria-pressed=true] { background: var(--ink); color: var(--sky); }
-  .phones i { width: 10px; height: 10px; border-radius: 5px; background: currentColor; opacity: .5; }
-  .phones .sound i { background: ${C.alarm}; opacity: 1; box-shadow: 0 0 0 2px #fff; }
-  .phones .lost i, .phones .mic i { background: ${C.danger}; opacity: 1; box-shadow: 0 0 0 2px #fff; }
+  .phones small { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; }
+  .phones i { flex: none; width: 14px; height: 14px; box-sizing: border-box; border-radius: 7px; border: 2px solid currentColor; }
+  .phones .online i { border-color: #fff; background: ${C.online}; }
+  .phones .online.sound i { background: ${C.alarm}; }
   .head { padding: 18px 24px 0; }
   .title { margin: 0; font-size: clamp(44px, 14vw, 58px); line-height: .95; font-weight: 700; letter-spacing: -.02em; }
   .sub { margin: 12px 0 0; font-size: 19px; max-width: 24em; }
@@ -279,6 +280,12 @@ const STYLE = `
   button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   button:active { opacity: .75; }
   button[disabled], input[disabled] { opacity: .45; cursor: default; }
+  .stale { opacity: .55; }
+  .stale :is(button, input) { opacity: 1; cursor: default; }
+  .stale .choice, .stale .choice input, .stale summary { cursor: default; }
+  .stale .choice input { opacity: 0; }
+  .away { margin-top: 14px; padding: 14px 20px; border-radius: 24px; background: #fff; color: ${C.ink}; font-size: 16px; }
+  .away b { display: block; font-size: 18px; }
   :focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
   .main { display: block; width: 100%; min-height: 64px; padding: 0 20px; border-radius: 32px; font-size: 20px; font-weight: 700;
     background: var(--button); color: var(--button-ink); transition: background .35s; }
@@ -382,6 +389,7 @@ const GROUND = `
     </section>
     <section class="settings-section">
       <h2>Wann soll es sich melden?</h2>
+      <p class="away" hidden><b>Nicht verbunden</b><span></span></p>
       <fieldset class="choices" data-role="sensitivity" aria-label="Empfindlichkeit"></fieldset>
       <label class="fine" data-role="threshold">Genauer: ab <span class="value"></span><input type="range"></label>
       <div class="buttons">
@@ -393,7 +401,7 @@ const GROUND = `
     <section class="connection">
       <h2>Verbindung</h2>
       <label class="row" data-role="bluetooth"><span>Bluetooth<small>nur für die Babyphone-App und die Elternstation</small></span><input type="checkbox" class="switch" role="switch"></label>
-      <div class="row line" data-role="wifi"><span>Verbunden mit</span><strong class="value"></strong></div>
+      <div class="row line" data-role="wifi"><span class="wifi-label">Verbunden mit</span><strong class="value"></strong></div>
       <div class="networks"></div>
       <details class="add line"><summary>WLAN hinzufügen</summary>
         <form>
@@ -546,6 +554,37 @@ class BabyphoneView extends HTMLElement {
     return state && !["unavailable", "unknown"].includes(state.state) ? state : null;
   }
 
+  /** Das Babyphone ist da und Home Assistant erreichbar */
+  get online() {
+    return this._hass.connected !== false && Boolean(this._state("noise"));
+  }
+
+  /** Der Zustand jetzt oder, solange das Babyphone weg ist, der letzte bekannte */
+  _known(role) {
+    return this._state(role)?.state ?? this._last?.[role];
+  }
+
+  /** Die letzten Einstellungen aus dem Verlauf von Home Assistant */
+  async _loadLast() {
+    this._last = {};
+    const roles = ["sensitivity", "threshold", "gate", "bluetooth", "wifi", "wifi_saved"].filter((role) => this._phone.entities[role]);
+    try {
+      const history = await this._hass.callWS({
+        type: "history/history_during_period",
+        start_time: new Date(Date.now() - 10 * DAY).toISOString(), // so lange hebt Home Assistant den Verlauf auf
+        entity_ids: roles.map((role) => this._phone.entities[role]),
+        minimal_response: true,
+        no_attributes: true,
+      });
+      for (const role of roles)
+        this._last[role] = history[this._phone.entities[role]]?.filter((x) => !["unavailable", "unknown"].includes(x.s)).pop()?.s;
+    } catch {
+      /* ohne Verlauf bleiben die Werte unbekannt */
+    }
+    this._historyAt = undefined; // die Schwelle gehört auch ins Bild vom Verlauf
+    this._update();
+  }
+
   _call(domain, service, data) {
     return this._hass.callService(domain, service, data, undefined, false);
   }
@@ -586,7 +625,6 @@ class BabyphoneView extends HTMLElement {
     });
     on("wifi");
     const actions = this._phone.actions;
-    this.$(".add").hidden = !actions.wlan_hinzufuegen;
     this.$("form").onsubmit = (e) => {
       e.preventDefault();
       const form = e.target;
@@ -685,7 +723,7 @@ class BabyphoneView extends HTMLElement {
 
     const button = this.$(".listen");
     set(".listen", !this._mine ? "Mithören" : player.status === "Zum Hören tippen" ? player.status : "Mithören beenden");
-    button.hidden = !this._mine && !this._state("noise");
+    button.disabled = !this._mine && !this.online;
     const notify = this.$(".notify");
     const on = this._state("notify")?.state === "on";
     notify.hidden = !this._state("notify") || !this._phone.phones;
@@ -702,21 +740,24 @@ class BabyphoneView extends HTMLElement {
   _renderPhones() {
     if (!this._views || this._views.length < 2 || this.hidden) return;
     const moods = this._views.map((view) => view.mood);
-    const key = moods.join() + this._views.map((view) => view._phone.name);
+    const online = this._views.map((view) => view.online);
+    const key = [moods, online, this._views.map((view) => view._phone.name)].join();
     const nav = this.$(".phones");
     nav.hidden = false;
     if (key === this._moods) return;
     this._moods = key;
     // Knöpfe behalten, sonst verliert die Tastatur den Fokus
     if (nav.children.length !== this._views.length)
-      nav.replaceChildren(...this._views.map((view) => make("button", {}, make("i", {}), make("span", { textContent: view._phone.name }))));
+      nav.replaceChildren(...this._views.map((view) => make("button", {}, make("i", {}), make("span", {}, make("span", {}), make("small", {})))));
     this._views.forEach((view, i) => {
       const button = nav.children[i];
-      button.className = moods[i];
+      const text = !online[i] ? "Nicht verbunden" : { sound: "Geräusch", listening: "Du hörst mit", mic: TITLES.mic }[moods[i]] ?? "Verbunden";
+      button.className = `${moods[i]} ${online[i] ? "online" : ""}`;
       button.onclick = () => this._choose(view);
-      button.lastChild.textContent = view._phone.name;
+      button.querySelector("span span").textContent = view._phone.name;
+      button.querySelector("small").textContent = text;
       button.setAttribute("aria-pressed", view === this);
-      button.setAttribute("aria-label", `${view._phone.name}, ${TITLES[moods[i]]}`);
+      button.setAttribute("aria-label", `${view._phone.name}, ${text}`);
     });
   }
 
@@ -775,8 +816,10 @@ class BabyphoneView extends HTMLElement {
     const front = flat ? Array.from({ length: points }, (_, i) => h * (base + 0.01 - 0.006 * Math.sin(i / 4))) : [...trail.slice(13), ...Array(13).fill(now)].map(y);
 
     const r = small ? (w < 380 ? 34 : 44) : mood === "sound" ? 66 : w > 700 ? 96 : 84;
-    const mx = small ? w - ({ listening: 2 * r + 24, sound: 96 + r }[mood] ?? r + 34) : w * (w > 700 ? 0.68 : 0.41);
-    const my = small ? 82 : h * (flat ? 0.56 : w > 700 ? 0.34 : 0.45);
+    const mx = small ? w - ({ listening: 2 * r + 24, sound: 96 + r }[mood] ?? r + 34) : w * (w <= 700 ? 0.41 : mood === "off" || mood === "mic" ? 0.8 : 0.68); // neben langen Titeln
+    const head = this.$(".head");
+    const free = head.offsetTop + head.offsetHeight + r + 12; // unter der Schrift, sonst ist sie auf dem Mond nicht lesbar
+    const my = small ? 82 : Math.max(h * (flat ? 0.56 : w > 700 ? 0.34 : 0.45), w > 900 ? 0 : free);
     let art = "";
     if (mood === "listening" && (!small || w >= 330))
       for (const k of [1.31, 1.64, 1.98]) {
@@ -812,16 +855,29 @@ class BabyphoneView extends HTMLElement {
   }
 
   _renderSettings(last) {
+    const online = this.online;
+    if (!online && !this._last && this._hass.connected !== false) this._loadLast();
+    if (online) this._last = null; // beim nächsten Ausfall neu holen
+    const away = this.$(".away");
+    away.hidden = online;
+    const known = this._known("sensitivity") !== undefined || this._known("threshold") !== undefined;
+    const text = `${known ? "Du siehst die letzten bekannten Einstellungen. " : ""}Ändern kannst du sie, sobald das Babyphone wieder da ist.`;
+    if (away.lastChild.textContent !== text) away.lastChild.textContent = text;
+    // Alles bleibt stehen, was gerade nicht geht, ist blass und gesperrt
     const each = (role, set) => {
       const row = this.$(`[data-role=${role}]`);
-      const state = this._state(role);
-      const input = row.querySelector("input");
-      if (role === "sensitivity") row.disabled = !state;
-      else if (input) input.disabled = !state;
-      if (state && !this._held.has(role)) set(row, state, input);
+      // Ein Knopf, den noch nie jemand gedrückt hat, ist "unknown" und geht trotzdem
+      const usable = online && (this._hass.states[this._phone.entities[role]]?.state ?? "unavailable") !== "unavailable";
+      const el = row.querySelector("input");
+      row.classList.toggle("stale", !usable);
+      if (row.matches("fieldset, button")) row.disabled = !usable;
+      else if (el) el.disabled = !usable;
+      if (!this._held.has(role)) set?.(row, this._known(role), el, this._hass.states[this._phone.entities[role]]?.attributes ?? {});
     };
-    each("sensitivity", (row, state) => {
-      const options = (state.attributes.options ?? []).filter((o) => o !== OWN);
+    each("tune");
+    each("test");
+    each("sensitivity", (row, value, _el, attributes) => {
+      const options = (attributes.options ?? Object.keys(LEVELS)).filter((o) => o !== OWN);
       if (row.children.length !== options.length)
         row.replaceChildren(
           ...options.map((option) => {
@@ -836,21 +892,29 @@ class BabyphoneView extends HTMLElement {
             return make("label", { className: "choice" }, input, make("span", { textContent: option }), make("small", { textContent: LEVELS[option] ? `ab ${LEVELS[option]} dB` : "" }));
           }),
         );
-      for (const input of row.querySelectorAll("input")) input.checked = input.value === state.state;
+      for (const input of row.querySelectorAll("input")) input.checked = input.value === value;
     });
-    each("threshold", (row, state, el) => {
-      Object.assign(el, { min: state.attributes.min, max: state.attributes.max, step: state.attributes.step });
-      el.value = state.state;
+    each("threshold", (row, value, el, { min, max, step }) => {
+      if (min !== undefined) Object.assign(el, { min, max, step });
+      if (value !== undefined) el.value = value;
       fill(el);
-      row.querySelector(".value").textContent = `${Number(state.state)} dB`;
+      row.querySelector(".value").textContent = value === undefined ? "unbekannt" : `${Number(value)} dB`;
     });
-    for (const role of ["gate", "bluetooth"]) each(role, (_row, state, el) => (el.checked = state.state === "on"));
-    each("wifi", (row, state) => (row.querySelector(".value").textContent = state.state));
+    for (const role of ["gate", "bluetooth"]) each(role, (_row, value, el) => (el.checked = value === "on"));
+    each("wifi", (row, value) => {
+      row.querySelector(".wifi-label").textContent = online ? "Verbunden mit" : "Zuletzt verbunden mit";
+      row.querySelector(".value").textContent = value ?? "unbekannt";
+    });
+    const add = this.$(".add");
+    add.classList.toggle("stale", !online);
+    add.inert = !online;
+    add.hidden = online && !this._phone.actions.wlan_hinzufuegen; // nach einem Neustart kennt Home Assistant die Aktion erst wieder, wenn es verbunden ist
 
-    const saved = this._state("wifi_saved")?.state ?? "";
-    const current = this._state("wifi")?.state;
-    if (saved + current !== this._networks) {
-      this._networks = saved + current;
+    const saved = this._known("wifi_saved") ?? "";
+    const current = this._known("wifi");
+    const networks = [saved, current, online].join();
+    if (networks !== this._networks) {
+      this._networks = networks;
       this.$(".networks").replaceChildren(
         ...saved
           .split(", ")
@@ -859,16 +923,17 @@ class BabyphoneView extends HTMLElement {
             const remove = make("button", { className: "pill slim", textContent: "Entfernen" });
             remove.setAttribute("aria-label", `${ssid} entfernen`);
             remove.hidden = !this._phone.actions.wlan_entfernen;
+            remove.disabled = !online;
             remove.onclick = () =>
               this._try(".wifi-note", async () => {
                 await this._call("esphome", this._phone.actions.wlan_entfernen, { ssid });
                 return `${ssid} entfernt.`;
               });
-            return make("div", { className: "row line" }, make("span", { textContent: ssid }), remove);
+            return make("div", { className: `row line ${online ? "" : "stale"}` }, make("span", { textContent: ssid }), remove);
           }),
       );
     }
-    if (last?.state !== this._shownLast || Date.now() - this._historyAt > 3e5) {
+    if (last?.state !== this._shownLast || !(Date.now() - this._historyAt < 3e5)) {
       this._shownLast = last?.state;
       this._loadHistory();
     }
@@ -934,7 +999,7 @@ class BabyphoneView extends HTMLElement {
     const heights = Array.from({ length: 91 }, (_, i) =>
       y(sounds.reduce((top, s) => Math.max(top, 32 + ((s.db ?? 60) - 32) * Math.exp(-(((x(s.time) / w) * 90 - i) ** 2) / 3)), 32)),
     );
-    const threshold = Number(this._state("threshold")?.state);
+    const threshold = Number(this._known("threshold"));
     svg.innerHTML =
       `<path d="${ridge(heights, w, h)}" fill="#fff" fill-opacity=".2"/>` +
       (threshold ? `<path d="M0 ${y(threshold)}H${w}" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-dasharray="1 7"/>` : "") +
