@@ -24,7 +24,7 @@ FAULT_RETRIES = 60
 # Bei ausgeschalteter Überwachung: so lange muss es weg gewesen sein, damit es als neu angeschlossen gilt ...
 AWAY = 60
 STABLE = 5  # ... und so lange wieder da
-UPTIME = 70  # ältere Firmware nennt ihre Laufzeit nur jede Minute
+UPTIME = 70  # das Babyphone nennt seine Laufzeit nur jede Minute
 
 # Löscht gerade eine alte Störung vom Handy. Die neue muss warten, sonst verschwindet sie gleich mit.
 _clearing: dict[str, asyncio.Task] = {}
@@ -101,7 +101,10 @@ class Alarm:
             uptime = float(event.data["new_state"].state)
         except (AttributeError, ValueError):
             return
-        # Nach dem Verbinden steht erst noch der alte Wert da
+        # Nach dem Verbinden steht erst noch der alte Wert da. Ist der hier unbekannt, zählt erst der nächste.
+        old = event.data["old_state"]
+        if self._uptime is None and (old is None or old.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)):
+            return
         if self._uptime is None or uptime != self._uptime[0]:
             self._uptime = (uptime, time.monotonic())
             self._wake()

@@ -10,9 +10,6 @@
 # das Babyphone ohne Home Assistant alle 15 min neu.
 api:
   reboot_timeout: 0s
-  # So erkennt Home Assistant gleich, ob es neu eingesteckt wurde oder nur das WLAN weg war
-  on_client_connected:
-    - component.update: laufzeit
   encryption:
     key: ${api_schluessel}
   actions:
@@ -151,7 +148,6 @@ sensor:
     update_interval: 60s
     entity_category: diagnostic
   - platform: uptime
-    id: laufzeit
     name: "Laufzeit"
     entity_category: diagnostic
 
