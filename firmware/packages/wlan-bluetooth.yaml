@@ -1,0 +1,77 @@
+# =====================================================================
+#  WLAN aus Home Assistant eintragen, per Bluetooth
+#
+#  Kennt das Babyphone kein WLAN, schaltet es gleich nach dem Start Bluetooth ein. Findet es sein WLAN nicht, dauert es
+#  90 Sekunden. Home Assistant bietet dann ein neues Gerät an ("Improv via BLE"). Dort WLAN und Passwort eintragen und am
+#  Babyphone einmal kurz BOOT drücken. Der Druck gilt eine Minute, ohne ihn nimmt es nichts an. Home Assistant braucht
+#  einen Bluetooth-Empfänger in der Nähe, der auch Verbindungen aufbauen kann.
+#
+#  Sobald das WLAN steht, geht Bluetooth wieder aus. Speicher und Antenne gehören dann ganz dem Ton.
+#  Braucht das Paket testtaste.yaml.
+# =====================================================================
+esp32_ble:
+  enable_on_boot: false
+  max_connections: 1             # nur Home Assistant verbindet sich, das spart Speicher
+
+improv_ble:
+  authorizer: boot_taste
+  wifi_timeout: 90s
+  # Jeder Fehlversuch verlängert die Freigabe durch BOOT. Nach dreien ist deshalb Schluss, dann ist die Taste wieder nötig.
+  on_state:
+    - lambda: |-
+        static improv::State vorher = improv::STATE_STOPPED;
+        static int fehlversuche = 0;
+        if (state == improv::STATE_AWAITING_AUTHORIZATION) fehlversuche = 0;
+        if (state == improv::STATE_AUTHORIZED && vorher == improv::STATE_PROVISIONING && ++fehlversuche == 3)
+          id(improv_pause).execute();
+        vorher = state;
+
+interval:
+  - interval: 5s
+    then:
+      - if:
+          condition:
+            and:
+              - not: ble.enabled
+              - not:
+                  script.is_running: improv_pause
+              - or:
+                  - lambda: return !wifi::global_wifi_component->has_sta();
+                  - for:
+                      time: 90s
+                      condition:
+                        not: wifi.connected
+          then:
+            - ble.enable:
+      - if:
+          condition:
+            and:
+              - ble.enabled
+              # Improv meldet Home Assistant nach dem Verbinden noch 10 Sekunden lang den Erfolg
+              - for:
+                  time: 20s
+                  condition: wifi.connected
+          then:
+            - script.execute: bluetooth_aus
+
+script:
+  # So lange aus, bis auch die letzte Freigabe abgelaufen ist (eine Minute)
+  - id: improv_pause
+    mode: single
+    then:
+      - script.execute: bluetooth_aus
+      - delay: 70s
+  - id: bluetooth_aus
+    mode: single
+    then:
+      # Erst trennen: Ist Home Assistant beim Ausschalten noch verbunden, hängt das Babyphone 5 Sekunden
+      - lambda: |-
+          auto *server = esp32_ble_server::global_ble_server;
+          for (uint8_t i = 0; i < server->get_client_count(); i++)
+            esp_ble_gatts_close(server->get_gatts_if(), server->get_clients()[i]);
+      - wait_until:
+          condition:
+            lambda: return esp32_ble_server::global_ble_server->get_client_count() == 0;
+          timeout: 3s
+      - delay: 1s                  # die Funkverbindung schließt etwas später als gemeldet
+      - ble.disable:

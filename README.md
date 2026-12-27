@@ -4,7 +4,7 @@ Integration für ein selbst gebautes Babyphone mit ESP32, INMP441 und ESPHome. D
 
 [![In HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=FabianWeyerstall&repository=HA-Babyphone&category=integration)
 
-[Funktionen](#funktionen) · [Babyphone bauen](#babyphone-bauen) · [In Home Assistant einrichten](#in-home-assistant-einrichten) · [Gut zu wissen](#gut-zu-wissen)
+[Funktionen](#funktionen) · [Babyphone bauen](#babyphone-bauen) · [In Home Assistant einrichten](#in-home-assistant-einrichten) · [Tablet als Elternstation](#tablet-als-elternstation) · [Gut zu wissen](#gut-zu-wissen)
 
 ## Funktionen
 
@@ -18,7 +18,9 @@ Integration für ein selbst gebautes Babyphone mit ESP32, INMP441 und ESPHome. D
 - **Empfindlichkeit** in Stufen oder als eigener Wert in dB
 - **Ruhe einmessen:** Das Babyphone hört 10 Sekunden zu und stellt die Alarmschwelle passend zum Zimmer ein.
 - **Rauschen ausblenden**, solange es still ist
-- **Probealarm**, um alles einmal durchzuspielen
+- **Probealarm:** Das Babyphone tut so, als würde dein Kind weinen. So testest du die Mitteilung, im Zimmer bleibt es still.
+- **Tablet als Elternstation:** Es spielt den Ton von selbst ab, sobald es laut wird, und zeigt, welches Babyphone es ist. Mehr dazu [unten](#tablet-als-elternstation).
+- **Mehrere Babyphones:** Die Seite zeigt, welche gerade verbunden sind, und blendet kurz ein, wenn eins verschwindet oder wiederkommt.
 - **Verlauf** der letzten 24 Stunden mit Uhrzeit und Lautstärke, ohne Tonaufnahme
 - **Eigene Seite** in der Seitenleiste und eine **Karte** für jedes Dashboard
 - **Eigene Automationen:** Geräusch, Lautstärke und Zustand stehen als Entitäten bereit.
@@ -112,13 +114,23 @@ Du brauchst den [ESPHome Device Builder](https://esphome.io/guides/getting_start
 
 ### WLAN später ändern
 
-Zieht das Babyphone um oder hast du oben kein WLAN eingetragen, geht es am Handy:
+Zieht das Babyphone um oder hast du oben kein WLAN eingetragen, gibt es drei Wege. Ein neu eingetragenes WLAN ersetzt dabei das alte.
+
+**Aus Home Assistant, per Bluetooth.** Dafür braucht Home Assistant Bluetooth oder einen [Bluetooth-Proxy](https://esphome.io/components/bluetooth_proxy) in der Nähe des Babyphones, der auch Verbindungen aufbauen kann. Empfänger, die nur zuhören, zum Beispiel von Shelly, reichen nicht.
+
+1. Das Babyphone einstecken. Kennt es noch kein WLAN, ist es nach wenigen Sekunden bereit, sonst nach etwa 90 Sekunden.
+2. In Home Assistant *Einstellungen > Geräte & Dienste* öffnen. Dort erscheint ein neues Gerät über **Improv via BLE**. Auf *Hinzufügen* tippen, Name und Passwort des WLANs eintragen. Erscheint es nicht von selbst, wähle *Integration hinzufügen > Improv via BLE*.
+3. Wenn Home Assistant dich dazu auffordert, am Babyphone einmal kurz **BOOT** drücken. Ohne diesen Druck nimmt es kein WLAN an.
+
+Steht das WLAN, schaltet das Babyphone Bluetooth wieder aus.
+
+**Am Handy:**
 
 1. Das Babyphone einstecken und etwa 90 Sekunden warten.
 2. Am Handy das WLAN **Babyphone einrichten** wählen und das Passwort eingeben, das du dir ausgedacht hast.
 3. Auf der Seite, die sich öffnet, dein WLAN auswählen und dessen Passwort eintragen. Öffnet sie sich nicht, rufe `http://192.168.4.1` auf.
 
-Am Computer geht es auch über das USB-Kabel auf [web.esphome.io](https://web.esphome.io). Findet das Babyphone sein WLAN später 90 Sekunden lang nicht, öffnet es wieder das eigene. Es heißt immer wie dein Gerät (`friendly_name`) mit dem Zusatz „einrichten“.
+**Am Computer** über das USB-Kabel auf [web.esphome.io](https://web.esphome.io). Findet das Babyphone sein WLAN später 90 Sekunden lang nicht, öffnet es wieder das eigene. Es heißt immer wie dein Gerät (`friendly_name`) mit dem Zusatz „einrichten“.
 
 ## In Home Assistant einrichten
 
@@ -139,9 +151,27 @@ Handys und Meldungen änderst du später dort über das Zahnrad.
 
 **Karte hinzufügen:** Dashboard bearbeiten, *Karte hinzufügen*, **Babyphone** wählen. Bei mehreren Babyphones gibst du mit `name:` an, welches gemeint ist.
 
+## Tablet als Elternstation
+
+Ein Tablet mit offener Seite ersetzt das Elterngerät eines gekauften Babyphones. Solange es ruhig ist, bleibt es dunkel und still. Wird es laut, zeigt es groß den Namen des Babyphones und spielt den Ton ab. Weinen zwei Kinder, hörst du beide. Etwa 20 Sekunden nach dem letzten Geräusch ist es wieder still.
+
+1. Auf dem Tablet die Seite **Babyphone** öffnen, zu *Elternstation* scrollen, dem Gerät einen Namen geben und auf *Elternstation auf diesem Gerät starten* tippen. Du hörst einen Testton.
+2. Den Bildschirm anlassen. In der Home-Assistant-App auf dem iPad geht das in den Einstellungen unter *Kiosk-Modus*, unter Android in den Einstellungen der *Companion App*.
+3. Das Tablet ans Ladekabel hängen und die Seite offen lassen.
+
+Gut zu wissen:
+
+- Der Ton kommt nur von Babyphones, deren Überwachung an ist. Die anderen stehen mit „Überwachung aus“ auf dem Bildschirm.
+- Von selbst spielt nur das Gerät, auf dem du die Elternstation gestartet hast. Alle anderen zeigen an, wo sie läuft. Startest du eine zweite, entscheidest du, ob sie die erste ablöst oder zusätzlich läuft.
+- Fällt ein Babyphone oder Home Assistant aus, wird der Bildschirm rot und das Tablet piept, bis du es ausschaltest oder alles wieder läuft.
+- Meldet sich das Tablet länger als 75 Sekunden nicht mehr, zum Beispiel weil der Akku leer ist, bekommen die Handys eine Mitteilung. Beendest du die Elternstation selbst, kommt keine.
+- Die Mitteilungen auf den Handys kommen weiter. Das Tablet selbst musst du dafür nicht auswählen, sonst bekommt es den Ton und die Mitteilung.
+- Der Ton beginnt etwa 2 bis 3 Sekunden nach dem Geräusch. Was davor war, ist nicht zu hören.
+
 ## Gut zu wissen
 
 - **Fällt Home Assistant oder das Internet zu Hause aus, kommt keine Warnung.** Verlass dich deshalb nicht allein darauf.
+- Hat das Babyphone Strom, aber kein WLAN, zeigt die Seite auch das an. Dafür braucht Home Assistant Bluetooth in der Nähe.
 - Ist das Babyphone ausgesteckt oder ohne WLAN, steht es nach etwa 25 Sekunden als „Keine Verbindung“ auf der Seite. Die Mitteilung kommt nach etwa 40 Sekunden. Ohne Mikrofon oder bei völliger Stille kann es bis zu einer Minute länger dauern.
 - Bricht die Verbindung immer wieder ab, kommt dafür nur eine Mitteilung „Verbindung instabil“. Bleibt das Babyphone länger als fünf Minuten am Stück weg, meldet es sich erneut. Eine Erinnerung kommt nur, wenn es insgesamt eine Viertelstunde weg war und du nicht „Verstanden“ getippt hast.
 - Kommt eine Mitteilung nicht durch, etwa ohne Internet, versucht Babyphone es weiter und zeigt unter „Reparaturen“ einen Hinweis.

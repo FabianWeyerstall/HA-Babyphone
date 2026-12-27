@@ -23,5 +23,6 @@ NAMES = {
     "tune": "Ruhe einmessen",
     "test": "Testgeräusch",
     "wifi": "WLAN",
+    "uptime": "Laufzeit",
     "wifi_saved": "Gespeicherte WLANs",
 }

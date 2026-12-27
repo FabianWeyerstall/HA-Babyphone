@@ -101,6 +101,8 @@ class AudioStreamComponent : public Component {
   int open_listener(Via via, bool adpcm = false);
   /// Reicht der Speicher fuer noch eine Verbindung? Ganz ohne Reserve stuerzt das Babyphone ab.
   static bool has_memory(size_t extra = 0);
+  /// Wartet bei knappem Speicher kurz, damit der Funk erst loswird, was sich schon staut. Hoechstens `limit_ms`.
+  static void wait_for_memory(uint32_t limit_ms);
   void close_listener(int handle);
   /// Liest genau `len` Bytes oder nichts
   bool read_listener(int handle, uint8_t *out, size_t len);

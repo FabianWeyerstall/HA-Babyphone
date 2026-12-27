@@ -17,12 +17,14 @@ DOWN = 900  # so lange insgesamt weg, dann wird daran erinnert
 DOWN_ACCEPTED = 3600  # ... nach "Verstanden" viel seltener
 
 TEXTS = {
-    "offline": "Keine Verbindung zum Babyphone. Du wirst gerade nicht gewarnt, wenn dein Kind weint.",
+    "offline": "Keine Verbindung zum Babyphone. Home Assistant kann dich gerade nicht warnen, wenn dein Kind weint.",
     "mic": "Das Mikrofon liefert keinen Ton. Bitte Babyphone prüfen.",
 }
+# Statt "offline", wenn Home Assistant es noch über Bluetooth empfängt
+NO_WIFI = "Das Babyphone hat Strom, kommt aber nicht ins WLAN. Home Assistant kann dich gerade nicht warnen, wenn dein Kind weint."
 UNSTABLE = {
-    "offline": "Verbindung instabil: Sie bricht immer wieder ab. Du wirst nur zeitweise gewarnt, wenn dein Kind weint.",
-    "mic": "Das Mikrofon setzt immer wieder aus. Du wirst nur zeitweise gewarnt, wenn dein Kind weint.",
+    "offline": "Verbindung instabil: Sie bricht immer wieder ab. Home Assistant kann dich nur zeitweise warnen, wenn dein Kind weint.",
+    "mic": "Das Mikrofon setzt immer wieder aus. Home Assistant kann dich nur zeitweise warnen, wenn dein Kind weint.",
 }
 BACK_UNSTABLE = "Das Babyphone ist wieder da, die Verbindung war aber mehrmals weg."
 BACK = "Das Babyphone läuft wieder."
