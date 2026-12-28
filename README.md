@@ -375,6 +375,7 @@ Kommst du nicht weiter, [schreib ein Issue](https://github.com/FabianWeyerstall/
 
 - **Fällt Home Assistant oder das Internet zu Hause aus, kommt keine Mitteilung.** Verlass dich deshalb nicht allein darauf.
 - Ist das Babyphone nicht erreichbar, steht es nach etwa 25 Sekunden als „Keine Verbindung“ auf der Seite. Die Mitteilung kommt nach etwa 40 Sekunden. Ohne Mikrofon oder bei völliger Stille kann es bis zu einer Minute länger dauern.
+- War es nur kurz laut, während die Verbindung fehlte, erfährst du davon nichts. Hält das Geräusch an, kommt die Mitteilung, sobald die Verbindung wieder steht.
 - Störungen werden sofort gemeldet, nach einer und nach sechs Minuten, dann alle 15 Minuten.
 - Bricht die Verbindung immer wieder ab, kommt dafür nur eine Mitteilung „Verbindung instabil“. Bleibt das Babyphone länger als fünf Minuten am Stück weg, meldet es sich erneut.
 - Kommt eine Mitteilung nicht durch, versucht Babyphone es weiter und zeigt unter „Reparaturen“ einen Hinweis.
