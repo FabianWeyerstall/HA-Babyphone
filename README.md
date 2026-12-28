@@ -284,6 +284,7 @@ Gut zu wissen:
 - Der Ton kommt nur von Babyphones, deren Überwachung an ist.
 - Von selbst spielt nur das Gerät, auf dem du die Elternstation gestartet hast.
 - Fällt ein Babyphone oder Home Assistant aus, wird der Bildschirm rot und das Tablet piept, bis du es ausschaltest oder alles wieder läuft.
+- Ist es beim Kind laut, aber auf dem Tablet kommt etwa 8 Sekunden lang kein Ton an, piept es ebenfalls. Es zeigt dann den Grund und bittet dich, nach deinem Kind zu sehen.
 - Meldet sich das Tablet länger als 75 Sekunden nicht, zum Beispiel weil der Akku leer ist, bekommen die Handys eine Mitteilung.
 - Die Mitteilungen auf den Handys kommen weiter. Das Tablet selbst musst du dafür nicht auswählen.
 - Der Ton beginnt etwa 2 bis 3 Sekunden nach dem Geräusch. Was davor war, ist nicht zu hören.
