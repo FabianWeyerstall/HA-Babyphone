@@ -1,6 +1,7 @@
 """Elternstationen: Tablets, auf denen die Seite dauerhaft offen ist und den Ton von selbst abspielt."""
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
 import hashlib
@@ -30,6 +31,7 @@ class Station:
     seen: float = field(default_factory=time.monotonic)
     missing: bool = False
     tasks: set[asyncio.Task] = field(default_factory=set)  # Mitteilungen, die noch unterwegs sind
+    latest: object = None  # die neueste, ältere sind überholt
 
 
 class Stations:
@@ -156,6 +158,7 @@ class Stations:
         for task in station.tasks:
             task.cancel()
         station.tasks = set()
+        latest = station.latest = object()
         if text is None:
             # Auch wenn die Überwachung inzwischen aus ist: Die alte Warnung soll verschwinden
             entries = self._hass.config_entries.async_loaded_entries(DOMAIN)
@@ -164,12 +167,15 @@ class Stations:
             phones = self._phones()
         for phone in phones:
             task = self._hass.async_create_background_task(
-                self._send(phone, self._tag(key), text, station.missing), "babyphone station"
+                self._send(phone, self._tag(key), text, station.missing, lambda: station.latest is latest),
+                "babyphone station",
             )
             station.tasks.add(task)
             task.add_done_callback(station.tasks.discard)
 
-    async def _send(self, phone: str, tag: str, text: str | None, missing: bool) -> None:
+    async def _send(
+        self, phone: str, tag: str, text: str | None, missing: bool, current: Callable[[], bool]
+    ) -> None:
         page = f"/{PANEL}"
         data: dict[str, Any] = {"tag": tag, "url": page, "clickAction": page}
         title: str | None = None
@@ -181,8 +187,15 @@ class Stations:
         else:
             title = "Elternstation"
             data["push"] = {"interruption-level": "passive"}
-        task = asyncio.current_task()
+        tries = TRIES
+
+        def late(problem: str | None) -> bool:
+            """Im WLAN zeigt sich erst später, dass das Handy nicht antwortet."""
+            nonlocal tries
+            tries -= 1
+            return problem is not None and tries > 0
+
         for _ in range(TRIES):
-            if await send(self._hass, phone, title, text, data, lambda: not task.cancelled()) is None:
+            if await send(self._hass, phone, title, text, data, current, late) is None:
                 return
             await asyncio.sleep(RETRY)

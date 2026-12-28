@@ -137,9 +137,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
             for phone in entry.options[CONF_PHONES]
         ]
 
+    @callback
+    def watch_stations(_hass: HomeAssistant) -> None:
+        hass.data[STATIONS].watch()
+
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SWITCH])
     entry.async_on_unload(async_at_started(hass, start_alarms))
-    entry.async_on_unload(async_at_started(hass, lambda _hass: hass.data[STATIONS].watch()))
+    entry.async_on_unload(async_at_started(hass, watch_stations))
     if "level" in found:
         entry.async_create_background_task(
             hass, watch(hass, device_id, found["level"]), "babyphone reach"
