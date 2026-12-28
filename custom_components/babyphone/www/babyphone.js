@@ -225,6 +225,7 @@ const BEAT = 15000; // ms zwischen zwei Lebenszeichen an Home Assistant
 const HOLD = 20000; // ms, so lange läuft der Ton nach einem Geräusch weiter
 const RESUME = 12 * 3600e3; // ms, danach startet eine vergessene nicht mehr von selbst
 const SETTLE = 45000; // ms, so lange brauchen die Babyphones nach einem Neustart von Home Assistant
+const MUTE = 8000; // ms, so lange darf bei einem Geräusch der Ton fehlen
 const BEEP = 20000; // ms zwischen zwei Warntönen
 
 /** Dieses Gerät als Elternstation: Es spielt den Ton von selbst ab, sobald ein Babyphone etwas hört. */
@@ -1412,6 +1413,7 @@ class BabyphoneStation extends HTMLElement {
   views = [];
   _until = new Map(); // so lange läuft der Ton
   _bad = new Map(); // seit wann etwas gestört ist
+  _mute = new Map(); // seit wann es laut ist, aber kein Ton ankommt
   _accepted = new Set(); // hier hat jemand den Warnton ausgeschaltet
   _update = () => this._render();
 
@@ -1494,7 +1496,7 @@ class BabyphoneStation extends HTMLElement {
     }
     if (station.blocked) station._ctx?.resume(); // nach einem Anruf geht es oft von selbst weiter
     this.trouble = [];
-    if (!connected) this.trouble.push({ id: "", title: "Keine Verbindung zu Home Assistant", since: this._lostAt, wait: 60000 });
+    if (!connected) this.trouble.push({ id: "", kind: "ha", title: "Keine Verbindung zu Home Assistant", since: this._lostAt, wait: 60000 });
     for (const view of this.views) {
       const id = view.entryId;
       const on = !view._off;
@@ -1504,23 +1506,41 @@ class BabyphoneStation extends HTMLElement {
       const fault = !connected || !on ? null : !view.online ? (now > (this._settle ?? 0) ? "wifi" : null) : view._micFault ? "mic" : null;
       if (!fault) {
         if (connected) this._bad.delete(id);
+        if (connected) this._checkSound(view, now);
+        else this._mute.delete(id);
         continue;
       }
+      this._mute.delete(id);
       if (!this._bad.has(id)) this._bad.set(id, view.awaySince ?? now);
       this.trouble.push({
-        id, view, wait: 10000, since: this._bad.get(id),
+        id, kind: fault, wait: 10000, since: this._bad.get(id),
         title: short(view._phone.name),
         text: fault === "mic" ? "Mikrofon ohne Ton" : view._phone.nearby ? "Hat Strom, kommt aber nicht ins WLAN" : "Keine Verbindung",
       });
     }
     for (const id of [...station.players.keys()]) if (!this.views.some((view) => view.entryId === id)) station.quiet(id);
-    for (const id of this._accepted) if (!this.trouble.some((x) => x.id === id)) this._accepted.delete(id);
-    if (this.trouble.some((x) => !this._accepted.has(x.id) && now - x.since > x.wait) && now - (this._beeped ?? 0) > BEEP) {
+    for (const key of this._accepted) if (!this.trouble.some((x) => x.id + x.kind === key)) this._accepted.delete(key);
+    if (this.trouble.some((x) => !this._accepted.has(x.id + x.kind) && now - x.since > x.wait) && now - (this._beeped ?? 0) > BEEP) {
       this._beeped = now;
       station.alarm();
     }
     station.beat(this.hass);
     this._render();
+  }
+
+  /** Es ist laut, aber hier ist nichts zu hören: Dann weckt wenigstens der Warnton */
+  _checkSound(view, now) {
+    const id = view.entryId;
+    const one = station.players.get(id);
+    if (!one || one.status.startsWith("Live")) return this._mute.delete(id);
+    if (!this._mute.has(id)) {
+      if (!view.loud) return; // nach dem Geräusch darf der Ton fehlen
+      this._mute.set(id, now);
+    }
+    const since = this._mute.get(id);
+    if (now - since < MUTE) return;
+    const why = !one.status || one.status.startsWith("Verbinde") ? "Der Ton kommt nicht an." : one.status;
+    this.trouble.push({ id, kind: "mute", wait: 0, since, title: short(view._phone.name), text: "Geräusch erkannt, aber hier kommt kein Ton", more: `${why} Sieh bitte nach deinem Kind.` });
   }
 
   _render() {
@@ -1544,8 +1564,10 @@ class BabyphoneStation extends HTMLElement {
 
     const big = [];
     const rest = [];
-    for (const { id, title, text, since: from } of this.trouble)
-      big.push({ id: `bad-${id}`, kind: "bad", title, text: `${text ? `${text}, ` : ""}seit ${moment(from)}`, button: this._accepted.has(id) ? "" : "Warnton aus", press: () => this._accepted.add(id) });
+    for (const { id, kind, title, text, more, since: from } of this.trouble) {
+      const key = id + kind;
+      big.push({ id: `bad-${key}`, kind: "bad", title, text: `${text ? `${text}, ` : ""}seit ${moment(from)}`, more, button: this._accepted.has(key) ? "" : "Warnton aus", press: () => this._accepted.add(key) });
+    }
     for (const view of this.views) {
       const id = view.entryId;
       const title = short(view._phone.name);
