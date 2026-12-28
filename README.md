@@ -399,9 +399,9 @@ Die Bilder von Home Assistant und ESPHome stammen aus einer Testumgebung mit erf
 
 ## iPhone-App
 
-Für das Babyphone entsteht auch eine eigene iPhone-App. Sie ist noch im Test und hier noch nicht zu haben. Sie braucht außerdem eine Firmware, die noch nicht in diesem Repository liegt. Eine eigene Anleitung dafür folgt.
+Es gibt auch eine eigene iPhone-App, die ohne Home Assistant auskommt. Du baust sie mit einem Mac selbst: **[Zur Anleitung für die iPhone-App](README-ios.md)**
 
-Für alles oben brauchst du sie nicht. Alarme und Ton kommen über die Home-Assistant-App.
+Benutzen kannst du sie noch nicht, denn die Firmware dafür liegt noch nicht in diesem Repository. Für alles auf dieser Seite brauchst du sie nicht. Alarme und Ton kommen über die Home-Assistant-App.
 
 ## Dank und Lizenz
 
