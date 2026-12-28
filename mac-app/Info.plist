@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.example.babyphone-erneuerer</string>
+<key>CFBundleName</key><string>Babyphone-Erneuerer</string>
+<key>CFBundleExecutable</key><string>Babyphone-Erneuerer</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleDevelopmentRegion</key><string>de</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>15.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSDocumentsFolderUsageDescription</key><string>Hier liegt dein Babyphone-Projekt. Daraus wird die App fürs iPhone gebaut.</string>
+<key>NSDesktopFolderUsageDescription</key><string>Hier liegt dein Babyphone-Projekt. Daraus wird die App fürs iPhone gebaut.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>Hier liegt dein Babyphone-Projekt. Daraus wird die App fürs iPhone gebaut.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Damit die App ohne Kabel auf dein iPhone kommt.</string>
+</dict></plist>
