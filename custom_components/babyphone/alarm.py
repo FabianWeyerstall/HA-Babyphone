@@ -90,7 +90,11 @@ class Alarm:
             )
 
     @callback
-    def _on_state(self, _event: Event) -> None:
+    def _on_state(self, event: Event) -> None:
+        old, new = event.data["old_state"], event.data["new_state"]
+        if new and new.entity_id == self._entities["noise"] and new.state == STATE_ON and (not old or old.state != STATE_ON):
+            # Nach einem Stau kommen "ruhig" und "laut" zugleich an. "Verstanden" galt trotzdem dem Geräusch davor.
+            self._confirmed = False
         # Auch kurze Aussetzer zählen, während gerade eine Mitteilung unterwegs ist
         self._faults.see(self._fault(), time.monotonic())
         self._wake()
@@ -174,7 +178,7 @@ class Alarm:
                     await asyncio.sleep(RETRY)
                 await self._wait(lambda: self._confirmed or not self._loud(), REPEAT)
                 if self._confirmed:
-                    await self._wait(lambda: not self._loud())
+                    await self._wait(lambda: not self._confirmed or not self._loud())
 
     async def _watch_fault(self) -> None:
         message: tuple[str, bool] | None = None
