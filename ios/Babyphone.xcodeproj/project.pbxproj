@@ -1,0 +1,392 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		BA61F0E00000000000000030 /* BabyphoneWidget.appex in Embed */ = {isa = PBXBuildFile; fileRef = BA61F0E00000000000000021 /* BabyphoneWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		BA61F0E00000000000000031 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = BA61F0E00000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = BA61F0E00000000000000020;
+			remoteInfo = BabyphoneWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		BA61F0E00000000000000032 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				BA61F0E00000000000000030 /* BabyphoneWidget.appex in Embed */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		BA61F0E00000000000000021 /* BabyphoneWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = BabyphoneWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		BA61F0E00000000000000022 /* Widget-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Widget-Info.plist"; sourceTree = "<group>"; };
+		BA61F0E00000000000000009 /* Babyphone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Babyphone.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BA61F0E00000000000000015 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		BA61F0E00000000000000008 /* Babyphone */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Babyphone;
+			sourceTree = "<group>";
+		};
+		BA61F0E00000000000000023 /* BabyphoneWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = BabyphoneWidget;
+			sourceTree = "<group>";
+		};
+		BA61F0E00000000000000024 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		BA61F0E00000000000000012 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BA61F0E00000000000000026 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		BA61F0E00000000000000003 = {
+			isa = PBXGroup;
+			children = (
+				BA61F0E00000000000000008 /* Babyphone */,
+				BA61F0E00000000000000023 /* BabyphoneWidget */,
+				BA61F0E00000000000000024 /* Shared */,
+				BA61F0E00000000000000015 /* Info.plist */,
+				BA61F0E00000000000000022 /* Widget-Info.plist */,
+				BA61F0E00000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		BA61F0E00000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				BA61F0E00000000000000009 /* Babyphone.app */,
+				BA61F0E00000000000000021 /* BabyphoneWidget.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		BA61F0E00000000000000005 /* Babyphone */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BA61F0E00000000000000010 /* Build configuration list for PBXNativeTarget "Babyphone" */;
+			buildPhases = (
+				BA61F0E00000000000000011 /* Sources */,
+				BA61F0E00000000000000012 /* Frameworks */,
+				BA61F0E00000000000000013 /* Resources */,
+				BA61F0E00000000000000032 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				BA61F0E00000000000000033,
+			);
+			fileSystemSynchronizedGroups = (
+				BA61F0E00000000000000008 /* Babyphone */,
+				BA61F0E00000000000000024 /* Shared */,
+			);
+			name = Babyphone;
+			productName = Babyphone;
+			productReference = BA61F0E00000000000000009 /* Babyphone.app */;
+			productType = "com.apple.product-type.application";
+		};
+		BA61F0E00000000000000020 /* BabyphoneWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BA61F0E00000000000000028 /* Build configuration list for PBXNativeTarget "BabyphoneWidget" */;
+			buildPhases = (
+				BA61F0E00000000000000025 /* Sources */,
+				BA61F0E00000000000000026 /* Frameworks */,
+				BA61F0E00000000000000027 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				BA61F0E00000000000000023 /* BabyphoneWidget */,
+				BA61F0E00000000000000024 /* Shared */,
+			);
+			name = BabyphoneWidget;
+			productName = BabyphoneWidget;
+			productReference = BA61F0E00000000000000021 /* BabyphoneWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		BA61F0E00000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = BA61F0E00000000000000002 /* Build configuration list for PBXProject "Babyphone" */;
+			developmentRegion = de;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				de,
+				Base,
+			);
+			mainGroup = BA61F0E00000000000000003;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = BA61F0E00000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				BA61F0E00000000000000005 /* Babyphone */,
+				BA61F0E00000000000000020 /* BabyphoneWidget */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		BA61F0E00000000000000013 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BA61F0E00000000000000027 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		BA61F0E00000000000000011 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BA61F0E00000000000000025 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		BA61F0E00000000000000033 = {
+			isa = PBXTargetDependency;
+			target = BA61F0E00000000000000020 /* BabyphoneWidget */;
+			targetProxy = BA61F0E00000000000000031;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		BA61F0E00000000000000006 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CURRENT_PROJECT_VERSION = 14;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 4.1.1;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		BA61F0E00000000000000007 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CURRENT_PROJECT_VERSION = 14;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 4.1.1;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		BA61F0E00000000000000014 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Babyphone;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Darüber findet die App das Babyphone und trägt das WLAN ein.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Darüber empfängt die App den Ton und die Alarme des Babyphones.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "iOS erkennt damit, dass das Babyphone in deiner Nähe eingesteckt wurde. Die App speichert keinen Standort.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.example.babyphone${DEVELOPMENT_TEAM}";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		BA61F0E00000000000000016 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Babyphone;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Darüber findet die App das Babyphone und trägt das WLAN ein.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Darüber empfängt die App den Ton und die Alarme des Babyphones.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "iOS erkennt damit, dass das Babyphone in deiner Nähe eingesteckt wurde. Die App speichert keinen Standort.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.example.babyphone${DEVELOPMENT_TEAM}";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		BA61F0E00000000000000034 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Widget-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Babyphone;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.example.babyphone${DEVELOPMENT_TEAM}.widget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		BA61F0E00000000000000035 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Widget-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Babyphone;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.example.babyphone${DEVELOPMENT_TEAM}.widget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		BA61F0E00000000000000002 /* Build configuration list for PBXProject "Babyphone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BA61F0E00000000000000006 /* Debug */,
+				BA61F0E00000000000000007 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		BA61F0E00000000000000010 /* Build configuration list for PBXNativeTarget "Babyphone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BA61F0E00000000000000014 /* Debug */,
+				BA61F0E00000000000000016 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		BA61F0E00000000000000028 /* Build configuration list for PBXNativeTarget "BabyphoneWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BA61F0E00000000000000034 /* Debug */,
+				BA61F0E00000000000000035 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = BA61F0E00000000000000001 /* Project object */;
+}
