@@ -1,8 +1,10 @@
 // Babyphone: Mithör-Seite (babyphone-panel) und Karte (babyphone-card)
 
 const RATE = 16000;
-const LEAD = 1.5; // Sekunden Vorrat gegen Aussetzer im WLAN, wächst nach jeder Lücke
+const LEAD = 1.5; // Sekunden Vorrat gegen Aussetzer im WLAN, wächst nach jeder Lücke und schrumpft, wenn er nicht gebraucht wird
 const MAX_LEAD = 3;
+const MIN_LEAD = 0.4;
+const CALM = 20; // Sekunden ohne Lücke, dann aufholen
 const SILENCE = 2500; // ms ohne Ton, ab dann ist es nicht mehr "Live"
 const RETRY = 8000; // ms ohne jede Nachricht, dann neu anmelden
 const GAIN_KEY = "babyphone-gain";
@@ -85,6 +87,9 @@ class Player extends EventTarget {
     this.setGain(this.gain);
     this._next = 0;
     this._lead = LEAD;
+    this._skip = 0;
+    this._least = Infinity;
+    this._calmFrom = 0;
     this._rate = 100;
     // Ohne Tippen spielt der Browser nichts ab, etwa wenn die Seite über eine Mitteilung aufging
     if (!shared) {
@@ -196,22 +201,44 @@ class Player extends EventTarget {
     this._set(this._playing());
     if (this.blocked) return;
     const bytes = Uint8Array.from(atob(pcm ?? adpcm), (c) => c.charCodeAt(0));
-    const samples = pcm ? new Int16Array(bytes.buffer) : decodeAdpcm(bytes);
-    const buffer = this._ctx.createBuffer(1, samples.length, RATE);
-    const out = buffer.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) out[i] = samples[i] / 32768;
+    let samples = pcm ? new Int16Array(bytes.buffer) : decodeAdpcm(bytes);
     const now = this._ctx.currentTime;
     // Nach einer Lücke Vorrat neu aufbauen; ist zu viel aufgelaufen, dieses Stück auslassen
     if (this._next < now) {
       if (this._next) this._lead = Math.min(this._lead * 1.5, MAX_LEAD);
       this._next = now + this._lead;
+      this._least = Infinity;
+      this._calmFrom = now;
+      this._skip = 0;
     }
     if (this._next > now + this._lead + 1.5) return;
+    this._catchUp(now);
+    if (this._skip) {
+      const drop = Math.min(this._skip, samples.length);
+      this._skip -= drop;
+      samples = samples.subarray(drop);
+      if (!samples.length) return;
+    }
+    const buffer = this._ctx.createBuffer(1, samples.length, RATE);
+    const out = buffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) out[i] = samples[i] / 32768;
     const source = this._ctx.createBufferSource();
     source.buffer = buffer;
     source.connect(this._amp);
     source.start(this._next);
     this._next += buffer.duration;
+  }
+
+  /** Vorrat, der eine Weile nur herumlag, kostet Verzögerung. Die Hälfte davon auslassen, der Rest bleibt als Sicherheit. */
+  _catchUp(now) {
+    this._least = Math.min(this._least, this._next - now);
+    if (now - this._calmFrom < CALM) return;
+    const spare = this._least / 2;
+    this._least = Infinity;
+    this._calmFrom = now;
+    if (spare < 0.2) return;
+    this._lead = Math.max(MIN_LEAD, this._lead - spare);
+    this._skip = Math.round(spare * RATE);
   }
 }
 
@@ -740,6 +767,7 @@ const GROUND = `
       <p>Mit WireGuard erreicht das Babyphone Home Assistant auch aus einem fremden WLAN, zum Beispiel bei den Großeltern.</p>
       <label class="row" data-role="wireguard"><span>WireGuard<small>Lass es unterwegs an, sonst verliert Home Assistant das Babyphone. Wieder einschalten geht dann nur in der Babyphone-App oder mit 5 Sekunden OK (BOOT) am Gerät.</small></span><input type="checkbox" class="switch" role="switch"></label>
       <div class="row line" data-role="tunnel"><span>Tunnel<small></small></span><strong class="value"></strong></div>
+      <label class="row" data-role="vpn_home"><span>In diesem WLAN aus<small></small></span><input type="checkbox" class="switch" role="switch"></label>
       <details class="access line"><summary>Zugang eintragen</summary>
         <p class="note">Lege in deinem WireGuard-Server, zum Beispiel in UniFi, einen neuen Client nur für dieses Babyphone an und lade die Konfigurationsdatei herunter. Wähle sie hier aus oder füge ihren Text ein.</p>
         <form>
@@ -1085,7 +1113,7 @@ class BabyphoneView extends HTMLElement {
   /** Die letzten Einstellungen aus dem Verlauf von Home Assistant */
   async _loadLast() {
     this._last = {};
-    const roles = ["sensitivity", "threshold", "gate", "bluetooth", "wifi", "wifi_saved", "wireguard"].filter((role) => this._phone.entities[role]);
+    const roles = ["sensitivity", "threshold", "gate", "bluetooth", "wifi", "wifi_saved", "wireguard", "vpn_home"].filter((role) => this._phone.entities[role]);
     try {
       const history = await this._hass.callWS({
         type: "history/history_during_period",
@@ -1570,6 +1598,11 @@ class BabyphoneView extends HTMLElement {
       if (this._state("wireguard")?.state === "off") throw new Error("Trag zuerst den Zugang ein.");
       return "Eingeschaltet.";
     }, ".vpn-note");
+    on("vpn_home", "onchange", async (el) => {
+      const home = el.checked;
+      await this._call("switch", home ? "turn_on" : "turn_off", { entity_id: id.vpn_home });
+      return home ? "Gespeichert. Hier bleibt WireGuard aus, überall sonst geht es von selbst an." : "Gespeichert. WireGuard läuft jetzt auch hier.";
+    }, ".vpn-note");
     const form = this.$(".access form");
     const { config } = form;
     const file = form.querySelector("[type=file]");
@@ -1664,8 +1697,15 @@ class BabyphoneView extends HTMLElement {
       row.querySelector(".value").textContent = value ?? "unbekannt";
     });
     each("wireguard", (_row, value, el) => (el.checked = value === "on"));
+    each("vpn_home", (row, value, el) => {
+      row.hidden = !this._phone.entities.vpn_home;
+      el.checked = value === "on";
+      const wifi = this._known("wifi");
+      row.querySelector("small").textContent = `Für dein Heimnetz.${wifi ? ` Gerade ist es in „${wifi}“.` : ""} Schalte es nur ein, wenn Home Assistant dort auch ohne Tunnel erreichbar ist.`;
+    });
     each("tunnel", (row, value) => {
-      const on = this._known("wireguard") === "on";
+      // Im Heimnetz ist der Tunnel mit Absicht aus
+      const on = this._known("wireguard") === "on" && this._known("vpn_home") !== "on";
       row.hidden = !this._phone.entities.tunnel || !on;
       row.querySelector(".value").textContent = !online ? "unbekannt" : value === "on" ? "Verbunden" : "Nicht verbunden";
       row.querySelector("small").textContent = online && value !== "on" ? "Zu Hause ist das normal, viele Router lassen ihn von innen nicht zu." : "";

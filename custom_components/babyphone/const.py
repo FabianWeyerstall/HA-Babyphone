@@ -27,6 +27,7 @@ NAMES = {
     "wifi_saved": "Gespeicherte WLANs",
     "wireguard": "WireGuard",
     "tunnel": "WireGuard-Tunnel",
+    "vpn_home": "WireGuard in diesem WLAN aus",
     "picture": "Bild",
     "batteries": "Akkus",
 }
