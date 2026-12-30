@@ -53,6 +53,27 @@ final class Notifier: NSObject {
         [.authorizedWhenInUse, .authorizedAlways].contains(location.authorizationStatus)
     }
 
+    /// Der Schalter „Hinweis beim Einstecken“. Von Anfang an gewollt, wirkt aber erst mit der Standortfreigabe.
+    private var presenceWanted: Bool {
+        get { UserDefaults.standard.object(forKey: "presenceWanted") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "presenceWanted") }
+    }
+    var presenceOn: Bool { presenceWanted && locationAllowed }
+
+    func setPresence(_ on: Bool) {
+        presenceWanted = on
+        if on {
+            requestLocationPermission()
+        } else {
+            removePresence()
+        }
+    }
+
+    private func removePresence() {
+        center.removePendingNotificationRequests(withIdentifiers: [ID.presence])
+        clearPresence()
+    }
+
     /// Beim Start der App: Mitteilungen aus früheren Fassungen, deren Kennung noch keinen Namen trug („-ble“: vor 4.0.6)
     func removeOld() {
         let old = [ID.presence + "-ble"] + DeviceNotifier.ID.monitoring
@@ -65,7 +86,7 @@ final class Notifier: NSObject {
     /// iOS selbst achtet auf das iBeacon-Signal und zeigt die Mitteilung, auch wenn die App nicht läuft.
     /// Nur einmal anmelden: Jede neue Anmeldung in der Nähe des Babyphones kann sie noch einmal auslösen.
     func schedulePresence() {
-        guard locationAllowed, !isSchedulingPresence else { return }
+        guard presenceOn, !isSchedulingPresence else { return }
         isSchedulingPresence = true
         Task {
             defer { isSchedulingPresence = false }
@@ -74,6 +95,7 @@ final class Notifier: NSObject {
                 guard old.content.body != presenceContent().body, UIApplication.shared.applicationState == .active else { return }
             }
             try? await center.add(presenceRequest())
+            if !presenceOn { removePresence() }  // inzwischen ausgeschaltet
         }
     }
 

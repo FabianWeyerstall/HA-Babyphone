@@ -1,60 +1,42 @@
 import SwiftUI
 
+/// Erste Seite: alle Babyphones und was für alle gilt. Antippen öffnet die Einstellungen eines Babyphones.
 struct SettingsView: View {
     @Environment(Monitor.self) private var monitor
     @Environment(\.dismiss) private var dismiss
     let openSetup: () -> Void
 
-    @State private var title = ""
-    @State private var name: String?
-    @FocusState private var titleFocused: Bool
-    @State private var confirmRemove = false
-    @State private var confirmClear = false
-    @State private var showProbe = false
-    @State private var locationAllowed = Notifier.shared.locationAllowed
+    @State private var path: [String] = []
+    @State private var presenceOn = Notifier.shared.presenceOn
 
     var body: some View {
         @Bindable var monitor = monitor
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
                 Section {
-                    TextField("Name", text: $title)
-                        .font(.app(20, bold: true))
-                        .focused($titleFocused)
-                        .submitLabel(.done)
-                        .onSubmit(saveTitle)
-                        .onChange(of: titleFocused) { _, focused in if !focused { saveTitle() } }
-                        .accessibilityLabel("Name des Babyphones")
-                    NavigationLink("Bild") { PictureView() }
-                } header: {
-                    head("Name und Bild")
-                }
-
-                Section {
-                    NavigationLink {
-                        SensitivityView()
-                    } label: {
-                        LabeledContent("Wann soll es sich melden?", value: Sensitivity(threshold: monitor.threshold)?.rawValue ?? "Ab \(Int(monitor.threshold)) dB")
+                    ForEach(monitor.devices, id: \.name) { device in
+                        Button {
+                            monitor.select(device.name, inSettings: true)
+                            path = [device.name]
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(device.title).font(.app(20, bold: true))
+                                    Text(device.name).font(.app(15)).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(.tertiary)
+                                    .accessibilityHidden(true)
+                            }
+                            .contentShape(.rect)
+                        }
+                        .foregroundStyle(.primary)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityHint("Öffnet die Einstellungen dieses Babyphones.")
                     }
-                    .disabled(monitor.link != .connected)
-                    Button("Probealarm") { showProbe = true }
+                    Button("Babyphone hinzufügen", systemImage: "plus", action: openSetup)
                 } header: {
-                    head("Meldungen")
-                } footer: {
-                    if monitor.link == .off { foot("Die Überwachung ist aus. Starte sie auf der Hauptseite, dann kannst du hier alles einstellen.") }
-                }
-
-                if let bluetooth = monitor.device?.bluetooth {
-                    Section {
-                        Toggle("Melden bei gesperrtem iPhone", isOn: Binding(
-                            get: { bluetooth },
-                            set: { on in Task { await monitor.setBluetooth(on) } }
-                        ))
-                    } footer: {
-                        foot(monitor.viaBluetooth
-                            ? "Das iPhone ist gerade über Bluetooth verbunden. Umschalten kannst du, sobald iPhone und Babyphone im selben WLAN sind."
-                            : "Läuft über Bluetooth und gilt für alle iPhones, die dieses Babyphone nutzen. Das reicht weniger weit als WLAN. Wischst du die App weg, kommen keine Meldungen.")
-                    }
+                    settingsHead("Deine Babyphones")
                 }
 
                 Section {
@@ -62,100 +44,171 @@ struct SettingsView: View {
                         Slider(value: $monitor.volume, in: 0...30) { Text("Lautstärke") }
                             .accessibilityValue("\(Int(monitor.volume / 30 * 100)) Prozent")
                     }
-                    Toggle("Rauschen ausblenden", isOn: Binding(
-                        get: { monitor.gate },
-                        set: { on in Task { await monitor.setGate(on) } }
-                    ))
-                    .disabled(monitor.link != .connected)
                 } header: {
-                    head("Mithören")
+                    settingsHead("Mithören")
                 } footer: {
-                    foot("„Rauschen ausblenden“ schaltet den Ton stumm, solange es im Zimmer leise ist.")
+                    settingsFoot("Gilt für alle Babyphones auf diesem iPhone.")
                 }
 
                 Section {
-                    if monitor.link == .connected, !monitor.viaBluetooth {
-                        NavigationLink("Gespeicherte WLANs") { WifiListView() }
-                    }
-                    // Bleibt stehen, sonst ginge die Seite zu, wenn das Babyphone nach dem Speichern neu startet
-                    NavigationLink("Von unterwegs (WireGuard)") { WireGuardView() }
-                    if monitor.device?.bluetooth == true {
-                        NavigationLink("Bluetooth-Reichweite testen") { RangeView() }
-                            .disabled(monitor.link == .off)
-                    }
-                    Button("WLAN neu einrichten", action: openSetup)
-                } header: {
-                    head("Verbindung")
-                } footer: {
-                    foot("Das Babyphone merkt sich bis zu 6 WLANs und nimmt von selbst das richtige.")
-                }
-
-                Section {
-                    Button("Babyphone hinzufügen", systemImage: "plus", action: openSetup)
-                } header: {
-                    head("Weiteres Babyphone")
-                }
-
-                Section {
-                    if locationAllowed {
-                        LabeledContent("Hinweis beim Einstecken", value: "Ein")
-                    } else {
-                        Button("Hinweis beim Einstecken erlauben") {
-                            if Notifier.shared.canAskForLocation { Notifier.shared.requestLocationPermission() } else { openAppSettings() }
+                    Toggle("Hinweis beim Einstecken", isOn: Binding(
+                        get: { presenceOn },
+                        set: { on in
+                            // Einmal abgelehnt fragt iOS nicht noch einmal
+                            if on, !Notifier.shared.locationAllowed, !Notifier.shared.canAskForLocation { openAppSettings() }
+                            Notifier.shared.setPresence(on)
+                            presenceOn = Notifier.shared.presenceOn
                         }
-                    }
+                    ))
+                } header: {
+                    settingsHead("Mitteilungen")
                 } footer: {
-                    foot("Steckst du ein Babyphone in deiner Nähe ein, bekommst du eine Mitteilung. Dafür braucht iOS die Standortfreigabe. Die App speichert keinen Standort.")
+                    settingsFoot("Steckst du ein Babyphone in deiner Nähe ein, bekommst du eine Mitteilung. Dafür braucht iOS die Standortfreigabe. Die App speichert keinen Standort.")
                 }
                 // Nach der Frage von iOS und beim Zurückkommen aus den Einstellungen
-                .onReceive(NotificationCenter.default.publisher(for: Notifier.locationChanged)) { _ in locationAllowed = Notifier.shared.locationAllowed }
-
-                Section {
-                    Button("Verlauf löschen", role: .destructive) { confirmClear = true }
-                        .confirmationDialog("Verlauf von „\(monitor.device?.title ?? "Babyphone")“ löschen?", isPresented: $confirmClear, titleVisibility: .visible) {
-                            Button("Löschen", role: .destructive) { monitor.clearHistory() }
-                        }
-                    Button("Babyphone entfernen", role: .destructive) { confirmRemove = true }
-                        .confirmationDialog("„\(monitor.device?.title ?? "Babyphone")“ von diesem iPhone entfernen?", isPresented: $confirmRemove, titleVisibility: .visible) {
-                            Button("Entfernen", role: .destructive) {
-                                name = nil
-                                monitor.removeDevice()
-                                dismiss()
-                            }
-                        }
-                } footer: {
-                    if let device = monitor.device { foot("Kennung: \(device.name)") }
-                }
+                .onReceive(NotificationCenter.default.publisher(for: Notifier.locationChanged)) { _ in presenceOn = Notifier.shared.presenceOn }
             }
             .font(.app(18))
             .navigationTitle("Einstellungen")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                Button("Fertig") {
-                    saveTitle()
-                    dismiss()
-                }
-                .font(.app(18, bold: true))
+            .toolbar { Button("Fertig") { dismiss() }.font(.app(18, bold: true)) }
+            .navigationDestination(for: String.self) { name in
+                DeviceSettingsView(name: name, openSetup: openSetup, close: { dismiss() })
             }
         }
         .tint(Color.accentColor)
+    }
+}
+
+private func settingsHead(_ text: String) -> some View { Text(text).font(.app(16, bold: true)).textCase(nil) }
+private func settingsFoot(_ text: String) -> some View { Text(text).font(.app(15)) }
+
+/// Einstellungen eines Babyphones. Es ist dabei auch auf der Hauptseite ausgewählt.
+private struct DeviceSettingsView: View {
+    @Environment(Monitor.self) private var monitor
+    @Environment(\.dismiss) private var dismiss
+    let name: String
+    let openSetup: () -> Void
+    let close: () -> Void
+
+    @State private var title = ""
+    @State private var removed = false
+    @FocusState private var titleFocused: Bool
+    @State private var confirmRemove = false
+    @State private var confirmClear = false
+    @State private var showProbe = false
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Name", text: $title)
+                    .font(.app(20, bold: true))
+                    .focused($titleFocused)
+                    .submitLabel(.done)
+                    .onSubmit(saveTitle)
+                    .onChange(of: titleFocused) { _, focused in if !focused { saveTitle() } }
+                    .accessibilityLabel("Name des Babyphones")
+                NavigationLink("Bild") { PictureView() }
+            } header: {
+                settingsHead("Name und Bild")
+            }
+
+            Section {
+                NavigationLink {
+                    SensitivityView()
+                } label: {
+                    LabeledContent("Wann soll es sich melden?", value: Sensitivity(threshold: monitor.threshold)?.rawValue ?? "Ab \(Int(monitor.threshold)) dB")
+                }
+                .disabled(monitor.link != .connected)
+                Button("Probealarm") { showProbe = true }
+            } header: {
+                settingsHead("Meldungen")
+            } footer: {
+                if monitor.link == .off { settingsFoot("Die Überwachung ist aus. Starte sie auf der Hauptseite, dann kannst du hier alles einstellen.") }
+            }
+
+            if let bluetooth = monitor.device?.bluetooth {
+                Section {
+                    Toggle("Melden bei gesperrtem iPhone", isOn: Binding(
+                        get: { bluetooth },
+                        set: { on in Task { await monitor.setBluetooth(on) } }
+                    ))
+                } footer: {
+                    settingsFoot(monitor.viaBluetooth
+                        ? "Das iPhone ist gerade über Bluetooth verbunden. Umschalten kannst du, sobald iPhone und Babyphone im selben WLAN sind."
+                        : "Läuft über Bluetooth und gilt für alle iPhones, die dieses Babyphone nutzen. Das reicht weniger weit als WLAN. Wischst du die App weg, kommen keine Meldungen.")
+                }
+            }
+
+            Section {
+                Toggle("Rauschen ausblenden", isOn: Binding(
+                    get: { monitor.gate },
+                    set: { on in Task { await monitor.setGate(on) } }
+                ))
+                .disabled(monitor.link != .connected)
+            } header: {
+                settingsHead("Mithören")
+            } footer: {
+                settingsFoot("„Rauschen ausblenden“ schaltet den Ton stumm, solange es im Zimmer leise ist. Hörst du trotzdem Rauschen, tippe oben unter „Wann soll es sich melden?“ auf „An das Zimmer anpassen“.")
+            }
+
+            Section {
+                if monitor.link == .connected, !monitor.viaBluetooth {
+                    NavigationLink("Gespeicherte WLANs") { WifiListView() }
+                }
+                // Bleibt stehen, sonst ginge die Seite zu, wenn das Babyphone nach dem Speichern neu startet
+                NavigationLink("Von unterwegs (WireGuard)") { WireGuardView() }
+                if monitor.device?.bluetooth == true {
+                    NavigationLink("Bluetooth-Reichweite testen") { RangeView() }
+                        .disabled(monitor.link == .off)
+                }
+                Button("WLAN neu einrichten", action: openSetup)
+            } header: {
+                settingsHead("Verbindung")
+            } footer: {
+                settingsFoot("Das Babyphone merkt sich bis zu 6 WLANs und nimmt von selbst das richtige.")
+            }
+
+            Section {
+                Button("Verlauf löschen", role: .destructive) { confirmClear = true }
+                    .confirmationDialog("Verlauf von „\(monitor.device?.title ?? "Babyphone")“ löschen?", isPresented: $confirmClear, titleVisibility: .visible) {
+                        Button("Löschen", role: .destructive) { monitor.clearHistory() }
+                    }
+                Button("Babyphone entfernen", role: .destructive) { confirmRemove = true }
+                    .confirmationDialog("„\(monitor.device?.title ?? "Babyphone")“ von diesem iPhone entfernen?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                        Button("Entfernen", role: .destructive) {
+                            removed = true
+                            monitor.removeDevice()
+                            dismiss()
+                        }
+                    }
+            } footer: {
+                settingsFoot("Kennung: \(name)")
+            }
+        }
+        .font(.app(18))
+        .navigationTitle(monitor.devices.first { $0.name == name }?.title ?? "Babyphone")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            Button("Fertig") {
+                saveTitle()
+                close()
+            }
+            .font(.app(18, bold: true))
+        }
         .sheet(isPresented: $showProbe) {
             ProbePage(skip: "Schließen") { showProbe = false }.environment(\.colorScheme, .dark)
         }
         .onAppear {
-            guard name == nil else { return }
-            name = monitor.device?.name
+            guard title.isEmpty else { return }
             title = monitor.device?.title ?? ""
         }
         .onDisappear(perform: saveTitle)
     }
 
-    private func head(_ text: String) -> some View { Text(text).font(.app(16, bold: true)).textCase(nil) }
-    private func foot(_ text: String) -> some View { Text(text).font(.app(15)) }
-
     /// Beim Bestätigen, Verlassen des Feldes und Schließen
     private func saveTitle() {
-        guard let name else { return }
+        guard !removed else { return }
         monitor.rename(name, to: title)
         title = monitor.devices.first { $0.name == name }?.title ?? title
     }

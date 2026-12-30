@@ -5,6 +5,8 @@ struct Babyphone: Codable, Identifiable, Equatable {
     var name: String
     var title: String
     var lastHost: String?
+    /// Frühere Adressen, neueste zuerst: Zu Hause und bei den Großeltern hat es verschiedene
+    var olderHosts: [String]?
     /// Ist die dauerhafte Bluetooth-Verbindung im Babyphone eingeschaltet? nil: Seine Firmware kennt sie nicht.
     var bluetooth: Bool?
     var id: String { name }
@@ -23,6 +25,7 @@ struct EventLine: Decodable {
     // sound und level
     let db: Double?
     // level
+    let ip: String?
     let sound: Bool?
     let threshold: Double?
     let gate: Bool?

@@ -445,17 +445,24 @@ final class Watch {
         }
     }
 
-    /// Reihenfolge: gefunden im WLAN, letzte Adresse im WLAN, letzte Adresse über einen anderen Weg (z. B. VPN nach Hause)
+    /// Zuerst: gefunden im WLAN, dann die letzte Adresse im WLAN
     private func routes(for device: Babyphone) -> [Route] {
         var list: [Route] = []
         if let e = discovery.endpoints[device.name] { list.append(Route(endpoint: e, wifiOnly: true)) }
-        if let host = device.lastHost {
-            let e = NWEndpoint.hostPort(host: .init(host), port: .init(rawValue: BabyphoneIDs.port)!)
-            list.append(Route(endpoint: e, wifiOnly: true))
-            list.append(Route(endpoint: e, wifiOnly: false))
-        }
+        if let host = device.lastHost { list.append(Route(host: host, wifiOnly: true)) }
         return list
     }
+
+    /// Hat das nicht geklappt: letzte Adresse über einen anderen Weg (z. B. VPN nach Hause), frühere Adressen (anderer Ort)
+    /// und der Gerätename. Manche Router lassen die Suche nicht von einem WLAN ins andere, einzelne Adressen aber schon.
+    private func otherRoutes(for device: Babyphone) -> [Route] {
+        let older = device.olderHosts ?? []
+        return [device.lastHost].compactMap(\.self).map { Route(host: $0, wifiOnly: false) }
+            + older.map { Route(host: $0, wifiOnly: true) } + older.map { Route(host: $0, wifiOnly: false) }
+            + [Route(host: device.name + ".local", wifiOnly: true)]
+    }
+    /// Antwortete zuletzt, war aber nicht das Babyphone. Eine Runde auslassen, sonst käme es den anderen immer zuvor.
+    @ObservationIgnored private var wrongTurn: NWEndpoint?
 
     private func connectOnce() async {
         guard let device else { return }
@@ -470,9 +477,23 @@ final class Watch {
         for _ in 0..<15 where discovery.endpoints[device.name] == nil {
             try? await Task.sleep(for: .milliseconds(100))
         }
-        let candidates = routes(for: device)
+        var candidates = routes(for: device)
+        let known = candidates.count
         failedTries += 1
-        for candidate in candidates {
+        var next = 0
+        while next <= known {
+            if next == known {
+                // Alle übrigen gleichzeitig fragen. Nacheinander dauerte jede tote Adresse 5 Sekunden.
+                guard let found = await Route.firstAnswering(otherRoutes(for: device).filter { $0.endpoint != wrongTurn }) else {
+                    wrongTurn = nil
+                    if !Task.isCancelled { linkLog.add("Meldungen, frühere Adressen" + app.logTag(name), "keine Antwort beim Verbinden", inBackground: inBackground) }
+                    break
+                }
+                candidates.append(found)
+                wrongTurn = found.endpoint
+            }
+            let candidate = candidates[next]
+            next += 1
             guard !Task.isCancelled, !skipsWifi else { return }
             let http = HTTPStream(route: candidate)
             defer { http.close() }
@@ -482,6 +503,7 @@ final class Watch {
                 let stream = try await http.open(path: "/events?app=\(Storage.appID)", key: key)
                 try Task.checkCancellation()
                 opened = Date()
+                wrongTurn = nil
                 wifiStream = http
                 try await read(stream, http: http, route: candidate, device: device)
             } catch {
@@ -491,7 +513,11 @@ final class Watch {
             let byApp = Task.isCancelled || opened != nil && wifiStream !== http
             linkLog.add("Meldungen, \(candidate.label)" + app.logTag(name), byApp ? "von der App beendet" : http.reason(failure, silence: 6),
                         since: opened, inBackground: inBackground)
-            if !Task.isCancelled, let error = failure as? LinkError, error.isRejected {
+            if !Task.isCancelled, let error = failure as? LinkError, error.isRejected, let host = candidate.host,
+               device.olderHosts?.contains(host) == true {
+                // Dort wohnt jetzt ein anderes Babyphone. Mit dem eigenen Schlüssel ist alles in Ordnung.
+                app.forget(olderHost: host, for: name)
+            } else if !Task.isCancelled, let error = failure as? LinkError, error.isRejected {
                 problem = error.errorDescription
                 try? await Task.sleep(for: .seconds(15))  // nicht in die Sperre des Babyphones laufen
             }
@@ -684,6 +710,8 @@ final class Watch {
             }
             if let new = e.gate, new != gate { gate = new }
             if let on = e.ble { app.remember(bluetooth: on, for: name) }
+            // Über Bluetooth erfährt die App die Adresse auch dann, wenn sie das Babyphone im WLAN nicht findet
+            if http == nil, let ip = e.ip { app.remember(host: ip, for: name) }
             updateWifi(e.wifi.map(WifiState.init(line:)), title: device.title)
             updatePortrait(version: e.pic)
             updateMic(failed: e.mic.map { $0 != "ok" } ?? false, title: device.title)
@@ -902,6 +930,11 @@ final class Watch {
 
     func setTunnel(_ on: Bool) async throws {
         _ = try await call("POST", on ? "/wireguard/on" : "/wireguard/off")
+    }
+
+    /// WLANs, in denen der Tunnel aus bleibt. Ersetzt die ganze Liste.
+    func setTunnelHomes(_ names: [String]) async throws {
+        _ = try await call("POST", "/wireguard/home", body: names.joined(separator: "\n"))
     }
 
     func removeTunnel() async throws {

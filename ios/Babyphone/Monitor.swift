@@ -45,6 +45,8 @@ final class Monitor {
 
     /// Liegt etwas über der Hauptseite? Dann sieht man das Orange bei einem Geräusch nicht, und das Banner muss kommen.
     @ObservationIgnored var hasSheet = false
+    /// Das Babyphone wurde in den Einstellungen gewechselt, sie bleiben offen
+    @ObservationIgnored private(set) var keepsSettings = false
     @ObservationIgnored var hasSetup = false { didSet { updateScan() } }
     /// Die Auswahl ist offen und zeigt auch, welche nicht überwachten eingeschaltet sind
     @ObservationIgnored var hasPicker = false { didSet { updateScan() } }
@@ -172,16 +174,19 @@ final class Monitor {
     func tunnelStatus() async throws -> TunnelStatus { try await current().tunnelStatus() }
     func setTunnel(config: String) async throws { try await current().setTunnel(config: config) }
     func setTunnel(_ on: Bool) async throws { try await current().setTunnel(on) }
+    func setTunnelHomes(_ names: [String]) async throws { try await current().setTunnelHomes(names) }
     func removeTunnel() async throws { try await current().removeTunnel() }
     func picture() async throws -> Data { try await current().picture() }
     func setPicture(_ jpeg: Data) async throws { try await current().setPicture(jpeg) }
     func removePicture() async throws { try await current().removePicture() }
 
     /// Zeigt ein anderes Babyphone. Welche überwacht werden, ändert sich dadurch nicht.
-    func select(_ name: String) {
+    /// `inSettings`: Die Einstellungen bleiben dabei offen.
+    func select(_ name: String, inSettings: Bool = false) {
         guard name != device?.name, watches[name] != nil else { return }
         setListening(false)
         endRangeTest()
+        keepsSettings = inSettings
         selectedName = name
     }
 
@@ -363,7 +368,16 @@ final class Monitor {
 
     func remember(host: String, for name: String) {
         guard let i = devices.firstIndex(where: { $0.name == name }), devices[i].lastHost != host else { return }
+        let known = [devices[i].lastHost].compactMap(\.self) + (devices[i].olderHosts ?? [])
+        devices[i].olderHosts = Array(known.filter { $0 != host }.prefix(4))
         devices[i].lastHost = host
+        Storage.save(devices, "devices")
+    }
+
+    /// An dieser früheren Adresse wohnt inzwischen ein anderes Gerät
+    func forget(olderHost host: String, for name: String) {
+        guard let i = devices.firstIndex(where: { $0.name == name }), devices[i].olderHosts?.contains(host) == true else { return }
+        devices[i].olderHosts?.removeAll { $0 == host }
         Storage.save(devices, "devices")
     }
 
@@ -405,6 +419,7 @@ final class Monitor {
         devices.removeAll { $0.name == name }
         watches[name] = nil
         Storage.save(devices, "devices")
+        keepsSettings = !devices.isEmpty
         selectedName = devices.first?.name
     }
 

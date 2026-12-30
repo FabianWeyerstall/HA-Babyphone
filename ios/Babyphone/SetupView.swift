@@ -429,9 +429,9 @@ struct SetupView: View {
                     : "Dann kommen keine Meldungen an. Lass das Display an.")
             } actions: {
                 Button("Los geht’s", action: finish).buttonStyle(BigButtonStyle())
-                if !Notifier.shared.locationAllowed {
+                if !Notifier.shared.presenceOn {
                     Button("Mitteilung, wenn ich es einstecke") {
-                        Notifier.shared.requestLocationPermission()
+                        Notifier.shared.setPresence(true)
                         finish()
                     }
                     .buttonStyle(QuietButtonStyle())

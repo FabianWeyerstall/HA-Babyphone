@@ -12,6 +12,14 @@ struct TunnelStatus: Decodable {
     let server: String
     /// Adresse von Home Assistant, leer, solange es sich noch nie verbunden hat
     let home: String
+    /// WLANs, in denen der Tunnel aus bleibt. Fehlt bei älterer Firmware.
+    let homes: [String]?
+    /// Gerade in einem davon
+    let atHome: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case configured, on, up, address, server, home, homes, atHome = "at_home"
+    }
 }
 
 /// WireGuard-Zugang des Babyphones: QR-Code scannen, ein- und ausschalten
@@ -21,6 +29,9 @@ struct WireGuardView: View {
     /// Warum der Stand fehlt. Getrennt von problem, damit der nächste Abruf keine Meldung wegwischt.
     @State private var offline: String?
     @State private var misses = 0
+    @State private var wifi: WifiList?
+    /// Schon umgeschaltet, aber noch nicht vom Babyphone bestätigt
+    @State private var newHomes: [String]?
     @State private var problem: String?
     @State private var busy = false
     @State private var steps = StepList()
@@ -45,7 +56,10 @@ struct WireGuardView: View {
                 WifiNeeded()
             } else if let status {
                 // Nur die Bedienung sperren. Was gerade passiert, soll nicht grau sein.
-                if status.configured { switchSection(status).disabled(busy) }
+                if status.configured {
+                    switchSection(status).disabled(busy)
+                    if let homes = status.homes { homeSection(newHomes ?? homes).disabled(busy) }
+                }
                 accessSection(status).disabled(busy)
             } else if offline == nil {
                 ProgressView()
@@ -98,7 +112,7 @@ struct WireGuardView: View {
                 set: { on in run(on ? "WireGuard wird eingeschaltet" : "WireGuard wird ausgeschaltet", tunnel: on) { try await monitor.setTunnel(on) } }
             ))
             if status.on {
-                LabeledContent("Tunnel", value: status.up ? "Verbunden" : "Nicht verbunden")
+                LabeledContent("Tunnel", value: status.up ? "Verbunden" : status.atHome == true ? "Pausiert im Heimnetz" : "Nicht verbunden")
             }
             LabeledContent("Server", value: status.server)
             LabeledContent("Adresse im Tunnel", value: status.address)
@@ -107,6 +121,48 @@ struct WireGuardView: View {
                 ? "Das Babyphone kennt dein Home Assistant noch nicht. Verbinde es einmal damit, am einfachsten zu Hause. Home Assistant braucht Version 2026.10 oder neuer."
                 : "Zu Hause ist es normal, wenn der Tunnel nicht verbunden ist: Viele Router lassen ihn von innen nicht zu.")
                 .font(.app(15))
+        }
+    }
+
+    private func homeSection(_ homes: [String]) -> some View {
+        // Auch Heimnetze zeigen, deren WLAN nicht mehr gespeichert ist, sonst ließen sie sich nicht ausschalten
+        let saved = wifi?.networks ?? []
+        return Section {
+            ForEach(saved + homes.filter { !saved.contains($0) }, id: \.self) { name in
+                Toggle(isOn: Binding(
+                    get: { homes.contains(name) },
+                    set: { on in setHomes(on ? homes + [name] : homes.filter { $0 != name }) }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name)
+                        if name == wifi?.current { Text("Hier ist das Babyphone gerade").font(.app(15)).foregroundStyle(.secondary) }
+                    }
+                }
+            }
+        } header: {
+            Text("Heimnetze: hier bleibt WireGuard aus").font(.app(16, bold: true)).textCase(nil)
+        } footer: {
+            Text("Schalte die WLANs ein, in denen das Babyphone Home Assistant direkt erreicht. In allen anderen geht WireGuard von selbst an.").font(.app(15))
+        }
+    }
+
+    private func setHomes(_ names: [String]) {
+        newHomes = names
+        busy = true
+        problem = nil
+        Task {
+            do {
+                try await monitor.setTunnelHomes(names)
+                // Das Babyphone schaltet den Tunnel erst danach um
+                try? await Task.sleep(for: .seconds(1))
+            } catch LinkError.http(400) {
+                problem = "Mehr als 6 Heimnetze gehen nicht."
+            } catch {
+                problem = "Nicht gespeichert. \(userText(error))"
+            }
+            await reload()
+            newHomes = nil
+            busy = false
         }
     }
 
@@ -173,6 +229,7 @@ struct WireGuardView: View {
             status = try await monitor.tunnelStatus()
             offline = nil
             misses = 0
+            if status?.homes != nil, wifi == nil { wifi = try? await monitor.wifiList() }
             return true
         } catch LinkError.http(404) {
             status = nil
@@ -229,6 +286,9 @@ struct WireGuardView: View {
                 let start = Date()
                 while !Task.isCancelled, Date().timeIntervalSince(start) < 30 {
                     if await isUp() { return steps.next() }
+                    if status?.atHome == true {
+                        return steps.stop("Das Babyphone ist in einem Heimnetz, dort bleibt der Tunnel aus. In einem anderen WLAN geht er von selbst an.", isProblem: false)
+                    }
                     try? await Task.sleep(for: .seconds(2))
                 }
                 guard !Task.isCancelled else { return }

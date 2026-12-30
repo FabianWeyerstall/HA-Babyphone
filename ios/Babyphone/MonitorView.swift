@@ -79,7 +79,7 @@ struct MonitorView: View {
         // Nach dem Tippen auf eine Mitteilung gehört das offene Blatt noch zum vorigen Babyphone
         .onChange(of: monitor.selectedName) {
             showHistory = false
-            showSettings = false
+            if !monitor.keepsSettings { showSettings = false }
             askOff = false
             showDevices = false
         }

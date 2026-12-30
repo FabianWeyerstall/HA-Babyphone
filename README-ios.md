@@ -81,12 +81,13 @@ Beim Koppeln lernen sich iPhone und Babyphone über Bluetooth kennen. Danach ist
 - **Mithören** spielt den Ton aus dem Zimmer ab.
 - **Mehrere Babyphones:** Tippe oben auf den Namen. Dort siehst du bei jedem, ob es verbunden ist, und schaltest die Überwachung ein oder aus. Mithören geht immer nur bei einem.
 - **Akku:** Hat das Babyphone oder eine verbundene Elternstation einen Akku, siehst du den Stand auf der Hauptseite. Bei 20 % und bei 10 % kommt eine Mitteilung.
-- **Wann soll es sich melden?** stellst du in den Einstellungen ein, vom leisen Laut bis zum lauten Weinen.
+- **Einstellungen:** Oben steht die Liste deiner Babyphones. Tippe auf eines, um nur dieses einzustellen. Darunter steht, was für alle gilt: die Lautstärke und der Hinweis beim Einstecken.
+- **Wann soll es sich melden?** stellst du beim jeweiligen Babyphone ein, vom leisen Laut bis zum lauten Weinen.
 - **Überwachung beenden:** mit dem Ein/Aus-Zeichen unten rechts. Danach kommen keine Mitteilungen mehr.
 
 ### Bild einstellen
 
-1. Öffne die **Einstellungen** und tippe auf **Bild**.
+1. Öffne die **Einstellungen**, tippe auf dein Babyphone und dann auf **Bild**.
 2. Wähle ein eigenes Foto oder eines der zehn Beispielbilder.
 3. Schieb es zurecht und tippe auf **Speichern**.
 
@@ -96,24 +97,28 @@ Das Bild steht dann neben dem Namen, in Home Assistant und als Hintergrund auf d
 
 ### Weiteres WLAN eintragen
 
-Das Babyphone merkt sich bis zu 6 WLANs und nimmt von selbst das richtige. Öffne **Einstellungen > Gespeicherte WLANs**. Dort gibt es zwei Wege:
+Das Babyphone merkt sich bis zu 6 WLANs und nimmt von selbst das richtige. Öffne die **Einstellungen**, tippe auf dein Babyphone und dann auf **Gespeicherte WLANs**. Dort gibt es zwei Wege:
 
 - **WLANs scannen** zeigt, was das Babyphone an seinem Platz empfängt. Such deines aus und gib das Passwort ein.
 - **Namen selbst eingeben** ist für einen anderen Ort, zum Beispiel vor der Fahrt zu den Großeltern. Achte auf die genaue Schreibweise.
 
-Ist das Babyphone schon dort und findet kein WLAN, nimm **Einstellungen > WLAN neu einrichten**. Das geht über Bluetooth.
+<img src="bilder-ios/wlans.png" alt="Seite WLANs mit WLANs scannen und Namen selbst eingeben" width="240">
+
+Ist das Babyphone schon dort und findet kein WLAN, nimm dort **WLAN neu einrichten**. Das geht über Bluetooth.
 
 ### Von unterwegs mit WireGuard
 
 Mit WireGuard erreicht das Babyphone dein Home Assistant auch aus einem fremden WLAN. Was das ist und was du dafür brauchst, steht in der [Hauptanleitung](README.md#von-unterwegs-mit-wireguard-vorschau).
 
 1. Lege in deinem WireGuard-Server einen neuen Client nur für das Babyphone an.
-2. Öffne in der App **Einstellungen > Von unterwegs (WireGuard)** und tippe auf **QR-Code scannen**. Du kannst den Code auch aus deinen Fotos nehmen oder den Text einfügen.
+2. Öffne in der App die **Einstellungen**, tippe auf dein Babyphone, dann auf **Von unterwegs (WireGuard)** und auf **QR-Code scannen**. Du kannst den Code auch aus deinen Fotos nehmen oder den Text einfügen.
 3. Warte 10 bis 30 Sekunden. Die App zeigt dir bei jedem Schritt, was gerade passiert.
 
 <img src="bilder-ios/von-unterwegs.png" alt="Von unterwegs: Schritte mit Fortschritt, Schalter WireGuard, Tunnel" width="240">
 
 Danach schaltest du WireGuard auf derselben Seite ein und aus.
+
+**Heimnetze:** Dort wählst du auch bis zu 6 WLANs, in denen WireGuard aus bleibt, zum Beispiel dein WLAN zu Hause. In allen anderen geht der Tunnel von selbst an.
 
 ### Für die Nacht
 
@@ -201,7 +206,7 @@ Gut zu wissen:
 
 ## Stand der Tests
 
-Diese Anleitung gehört zu App 4.4.2. Sie ist im Simulator geprüft, auf einem echten iPhone lief diese Fassung noch nicht. Die Suche nach WLANs ist am echten Babyphone noch nicht erprobt. Die Bilder zeigen erfundene Namen.
+Diese Anleitung gehört zu App 4.5.0. Sie läuft auf einem echten iPhone, aber noch nicht jede neue Funktion ist dort erprobt. Dazu gehören die Suche nach WLANs und die Heimnetze. Die Bilder zeigen erfundene Namen, einige stammen aus der Fassung davor.
 
 ## Für Neugierige
 

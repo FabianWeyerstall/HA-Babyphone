@@ -45,6 +45,54 @@ struct Route: Sendable {
     }
 }
 
+extension Route {
+    init(host: String, wifiOnly: Bool) {
+        self.init(endpoint: .hostPort(host: .init(host), port: .init(rawValue: BabyphoneIDs.port)!), wifiOnly: wifiOnly)
+    }
+
+    var host: String? {
+        guard case .hostPort(let host, _) = endpoint else { return nil }
+        return "\(host)"
+    }
+
+    /// Nimmt dort jemand eine Verbindung an? Ob es das richtige Babyphone ist, zeigt erst der Schlüssel.
+    private func answers() async -> Bool {
+        let connection = NWConnection(to: endpoint, using: parameters)
+        let results = AsyncStream<Bool> { result in
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready: result.yield(true); result.finish()
+                case .failed, .cancelled: result.finish()
+                default: break
+                }
+            }
+        }
+        connection.start(queue: .global())
+        let limit = Task {
+            try? await Task.sleep(for: .seconds(4))
+            connection.cancel()
+        }
+        defer {
+            limit.cancel()
+            connection.cancel()
+        }
+        for await result in results { return result }
+        return false
+    }
+
+    static func firstAnswering(_ routes: [Route]) async -> Route? {
+        await withTaskGroup(of: Route?.self) { group in
+            for route in routes { group.addTask { await route.answers() ? route : nil } }
+            for await route in group {
+                guard let route else { continue }
+                group.cancelAll()
+                return route
+            }
+            return nil
+        }
+    }
+}
+
 /// Schlanker HTTP-Client auf NWConnection, immer verschlüsselt (siehe Secure.swift und SecureSocket in der Firmware): Der Tonstrom endet nie, und wir müssen die Schnittstelle bestimmen können.
 final class HTTPStream: @unchecked Sendable {
     private let connection: NWConnection

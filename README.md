@@ -230,7 +230,7 @@ In der Seitenleiste steht jetzt **Babyphone**.
 ## 5. Testen
 
 1. Öffne die Seite **Babyphone**. Dort muss **Verbunden** stehen.
-2. Tippe auf **Mithören** und sprich ins Mikrofon. Der Ton kommt etwa 2 Sekunden später.
+2. Tippe auf **Mithören** und sprich ins Mikrofon. Der Ton kommt etwa 2 Sekunden später. Läuft er eine Weile ohne Aussetzer, wird der Abstand kleiner.
 3. Tippe auf **Probealarm**. Das Babyphone tut so, als würde dein Kind weinen, im Zimmer bleibt es still. Auf dem Handy muss eine Mitteilung erscheinen.
 4. Stell das Babyphone an seinen Platz und tippe auf **An das Zimmer anpassen**. Sei dabei 10 Sekunden leise.
 5. Zieh einmal den Stecker. Nach etwa 40 Sekunden muss eine Warnung kommen.
@@ -365,7 +365,7 @@ Ein kleines Gerät mit Display liegt bei dir und zeigt, ob alles ruhig ist. Es v
 
 <img src="bilder/display-rund.png" alt="Rundes Display: Alles ruhig, Alles ruhig mit Fuchs als Hintergrund, Geräusch 78 dB, Du hörst mit">
 
-**LilyGO T-Display S3:** mit zwei Tasten, ohne Lautsprecher. Es zeigt Geräusche an, mithören kannst du damit nicht. Mit einem kleinen Summer am Anschluss GPIO2 soll es auch piepen.
+**LilyGO T-Display S3:** mit zwei Tasten, ohne Lautsprecher. Es zeigt Geräusche an, mithören kannst du damit nicht. Mit einem kleinen Summer am Anschluss GPIO2 soll es auch piepen. Mit Akku schaltest du es aus, indem du die obere Taste 3 Sekunden hältst. Zum Einschalten hältst du sie 2 Sekunden.
 
 <img src="bilder/display-t3.png" alt="T-Display S3: Auswahl Babyphone oder Elternstation, Alles ruhig, Geräusch 78 dB, als Babyphone mit verbundenem Gerät">
 
@@ -400,13 +400,13 @@ Fehlt ein Symbol ganz, ist die Funktion ausgeschaltet oder nicht vorhanden.
 ## Von unterwegs mit WireGuard (Vorschau)
 
 > [!NOTE]
-> **Das kannst du noch nicht nachbauen.** Home Assistant ist ab Version 0.9.0 der Integration vorbereitet, die passende Firmware liegt aber noch nicht in diesem Repository. Ohne sie siehst du den Bereich „Von unterwegs“ nicht.
+> **Das kannst du noch nicht nachbauen.** Home Assistant ist ab Version 0.10.0 der Integration vorbereitet, die passende Firmware liegt aber noch nicht in diesem Repository. Ohne sie siehst du den Bereich „Von unterwegs“ nicht.
 
 Steht das Babyphone bei den Großeltern oder im Urlaub, ist es in einem fremden WLAN. WireGuard baut von dort einen verschlüsselten Tunnel zu dir nach Hause. Alarme und Mithören laufen dann über dein Home Assistant, als stünde es im Kinderzimmer.
 
 **Das brauchst du:** einen WireGuard-Server zu Hause, zum Beispiel in deinem Router (UniFi kann das), und Home Assistant ab Version 2026.10.
 
-<img src="bilder/ha-wireguard.png" alt="Bereich Von unterwegs: Schalter WireGuard, Tunnel verbunden, Zugang eintragen" width="240">
+<img src="bilder/ha-wireguard.png" alt="Bereich Von unterwegs: Schalter WireGuard, Tunnel verbunden, Schalter In diesem WLAN aus, Zugang eintragen" width="240">
 
 1. Lege in deinem WireGuard-Server einen neuen Client an, nur für dieses Babyphone, und lade die Konfigurationsdatei herunter.
 2. Öffne die Seite **Babyphone**, scrolle zu **Von unterwegs** und öffne **Zugang eintragen**.
@@ -415,7 +415,8 @@ Steht das Babyphone bei den Großeltern oder im Urlaub, ist es in einem fremden 
 
 Gut zu wissen:
 
-- Zu Hause steht dort oft „Nicht verbunden“. Das ist normal, viele Router lassen den Tunnel von innen nicht zu.
+- **Zu Hause brauchst du den Tunnel nicht.** Schalte dort **In diesem WLAN aus** ein. Dann bleibt WireGuard in diesem WLAN aus und geht in jedem anderen von selbst an. Das geht für bis zu 6 WLANs. Mach das nur, wo Home Assistant auch ohne Tunnel erreichbar ist.
+- Ohne diese Einstellung steht zu Hause oft „Nicht verbunden“. Das ist normal, viele Router lassen den Tunnel von innen nicht zu.
 - **Lass WireGuard unterwegs an.** Schaltest du es aus, verliert Home Assistant das Babyphone. Wieder einschalten kannst du es dann mit der Taste **OK** am Babyphone, 5 Sekunden gedrückt.
 - Die Konfigurationsdatei ist ein Schlüssel zu deinem Netz. Gib sie nicht weiter. Home Assistant speichert sie nicht, sie liegt nur im Babyphone.
 - Geht das Babyphone verloren, lösche den Client in deinem WireGuard-Server.
@@ -456,7 +457,7 @@ Kommst du nicht weiter, [schreib ein Issue](https://github.com/FabianWeyerstall/
 | --- | --- |
 | ESP32-S3 Super Mini mit Home Assistant | läuft auf echten Geräten |
 | WLAN per Bluetooth eintragen, mit OK-Taste | am S3 Super Mini erprobt |
-| Mikrofon INMP441 | Test am echten Mikrofon steht noch aus, bisher nur mit Testgeräuschen |
+| Mikrofon INMP441 | am S3 Super Mini erprobt, Mithören in Home Assistant klingt sauber |
 | ESP32-S3-DevKitC-1 N16R8 | Vorlage geprüft, noch auf keinem Gerät gelaufen |
 | Tablet als Elternstation | nur im Browser am Computer erprobt, noch nicht am Tablet |
 | Bild je Babyphone | nur in einer Testumgebung erprobt |
