@@ -12,7 +12,7 @@ Ein Babyphone zum Selberbauen für Home Assistant. Ein kleines Board mit Mikrofo
 4. [In Home Assistant einrichten](#4-in-home-assistant-einrichten)
 5. [Testen](#5-testen)
 
-Danach: [So bedienst du es](#so-bedienst-du-es) · [Bild einstellen](#bild-einstellen) · [Tablet als Elternstation](#tablet-als-elternstation) · [WLAN später ändern](#wlan-später-ändern) · [Gehäuse drucken](#gehäuse-drucken) · [Displays (Vorschau)](#displays-als-elternstation-vorschau) · [Wenn etwas nicht klappt](#wenn-etwas-nicht-klappt) · [iPhone-App](#iphone-app)
+Danach: [So bedienst du es](#so-bedienst-du-es) · [Bild einstellen](#bild-einstellen) · [Tablet als Elternstation](#tablet-als-elternstation) · [WLAN später ändern](#wlan-später-ändern) · [Gehäuse drucken](#gehäuse-drucken) · [Displays (Vorschau)](#displays-als-elternstation-vorschau) · [WireGuard (Vorschau)](#von-unterwegs-mit-wireguard-vorschau) · [Wenn etwas nicht klappt](#wenn-etwas-nicht-klappt) · [iPhone-App](#iphone-app)
 
 > [!IMPORTANT]
 > Das Projekt ist noch im Test. Verlass dich nicht allein darauf. Was schon erprobt ist und was nicht, steht unter [Stand der Tests](#stand-der-tests).
@@ -374,26 +374,55 @@ Beide Displays lassen sich auch selbst als Babyphone beim Kind benutzen, nicht n
 **Das zeigen die kleinen Symbole:**
 
 | Symbol | Bedeutung |
-| --- | --- |
-| WLAN oder Bluetooth grün | Darüber läuft gerade die Verbindung |
-| WLAN oder Bluetooth grau | An, wird gerade aber nicht benutzt |
-| WLAN rot durchgestrichen | Kein WLAN |
-| Handy grün | Jemand ist mit diesem Babyphone verbunden. Eine Zahl daneben sagt, wie viele Geräte. |
-| Schild grün | Der WireGuard-Tunnel nach Hause steht, grau: noch nicht verbunden |
-| Akku | Ladestand. Grün mit Blitz: lädt. Rot durchgestrichen: Akku fehlt oder ist defekt. |
+| :---: | --- |
+| <img src="bilder/symbole/wlan-gruen.svg" alt="WLAN grün" height="32"> | Mit dem WLAN verbunden |
+| <img src="bilder/symbole/wlan-weg.svg" alt="WLAN rot durchgestrichen" height="32"> | Kein WLAN |
+| <img src="bilder/symbole/bluetooth-gruen.svg" alt="Bluetooth grün" height="32"> | Ein Gerät ist über Bluetooth verbunden |
+| <img src="bilder/symbole/bluetooth-grau.svg" alt="Bluetooth grau" height="32"> | Bluetooth ist an, aber nichts ist verbunden |
+| <img src="bilder/symbole/handy-gruen.svg" alt="Handy grün" height="32"> | Nur als Babyphone: Eine App oder Elternstation ist verbunden. Eine Zahl daneben sagt, wie viele. |
+| <img src="bilder/symbole/handy-grau.svg" alt="Handy grau" height="32"> | Nur als Babyphone: Niemand ist verbunden |
+| <img src="bilder/symbole/tunnel-gruen.svg" alt="Schild grün mit Haken" height="32"> | WireGuard: Der Tunnel nach Hause steht |
+| <img src="bilder/symbole/tunnel-grau.svg" alt="Schild grau" height="32"> | WireGuard ist an, aber nicht verbunden. Zu Hause ist das normal. |
+| <img src="bilder/symbole/akku.svg" alt="Akku" height="32"> | Akkustand |
+| <img src="bilder/symbole/akku-laedt.svg" alt="Akku grün mit Blitz" height="32"> | Hängt am Ladegerät |
+| <img src="bilder/symbole/akku-fehlt.svg" alt="Akku rot durchgestrichen" height="32"> | Der Akku fehlt oder ist defekt |
 
-**Was mit dieser Firmware dazukommt:**
+Fehlt ein Symbol ganz, ist die Funktion ausgeschaltet oder nicht vorhanden.
 
-- **Akkustand in Home Assistant:** Er steht auf der Seite Babyphone. Bei 20 % und bei 10 % bekommen die ausgewählten Handys je eine Mitteilung, solange die Überwachung an ist und Ausfälle gemeldet werden.
-- **Von unterwegs:** Mit WireGuard erreicht das Babyphone dein Home Assistant auch aus einem fremden WLAN, zum Beispiel bei den Großeltern. Den Zugang trägst du auf der Seite Babyphone ein, an- und ausschalten geht auch am Display.
-
-Home Assistant ist dafür ab Version 0.9.0 der Integration vorbereitet. Solange die Firmware fehlt, siehst du auf der Seite nichts davon.
+**Akkustand in Home Assistant:** Er steht auf der Seite Babyphone. Bei 20 % und bei 10 % bekommen die ausgewählten Handys je eine Mitteilung, solange die Überwachung an ist und Ausfälle gemeldet werden.
 
 **So soll das Koppeln über Bluetooth gehen:**
 
 1. Babyphone einstecken. Am Display *Elternstation* wählen, es sucht dann von selbst.
 2. Hat es das Babyphone gefunden, am Display bestätigen.
 3. Am Babyphone innerhalb von 10 Minuten nach dem Einstecken einmal kurz **OK** drücken. Damit kann sich niemand heimlich verbinden.
+
+## Von unterwegs mit WireGuard (Vorschau)
+
+> [!NOTE]
+> **Das kannst du noch nicht nachbauen.** Home Assistant ist ab Version 0.9.0 der Integration vorbereitet, die passende Firmware liegt aber noch nicht in diesem Repository. Ohne sie siehst du den Bereich „Von unterwegs“ nicht.
+
+Steht das Babyphone bei den Großeltern oder im Urlaub, ist es in einem fremden WLAN. WireGuard baut von dort einen verschlüsselten Tunnel zu dir nach Hause. Alarme und Mithören laufen dann über dein Home Assistant, als stünde es im Kinderzimmer.
+
+**Das brauchst du:** einen WireGuard-Server zu Hause, zum Beispiel in deinem Router (UniFi kann das), und Home Assistant ab Version 2026.10.
+
+<img src="bilder/ha-wireguard.png" alt="Bereich Von unterwegs: Schalter WireGuard, Tunnel verbunden, Zugang eintragen" width="240">
+
+1. Lege in deinem WireGuard-Server einen neuen Client an, nur für dieses Babyphone, und lade die Konfigurationsdatei herunter.
+2. Öffne die Seite **Babyphone**, scrolle zu **Von unterwegs** und öffne **Zugang eintragen**.
+3. Wähle die Datei aus oder füge ihren Text ein. Tippe auf **Speichern und einschalten**. Das Babyphone startet kurz neu.
+4. Trag unterwegs das WLAN ein, das es dort gibt. Das geht [mit dem Handy](#mit-dem-handy). Nach kurzer Zeit steht bei *Tunnel* **Verbunden**.
+
+Gut zu wissen:
+
+- Zu Hause steht dort oft „Nicht verbunden“. Das ist normal, viele Router lassen den Tunnel von innen nicht zu.
+- **Lass WireGuard unterwegs an.** Schaltest du es aus, verliert Home Assistant das Babyphone. Wieder einschalten kannst du es dann mit der Taste **OK** am Babyphone, 5 Sekunden gedrückt.
+- Die Konfigurationsdatei ist ein Schlüssel zu deinem Netz. Gib sie nicht weiter. Home Assistant speichert sie nicht, sie liegt nur im Babyphone.
+- Geht das Babyphone verloren, lösche den Client in deinem WireGuard-Server.
+
+An den Displays schaltest du WireGuard in den Einstellungen ein und aus. Den Zugang trägst du auch für sie in Home Assistant ein.
+
+<img src="bilder/display-wireguard.png" alt="WireGuard-Schalter am runden Display und am T-Display S3" width="500">
 
 ## Wenn etwas nicht klappt
 
@@ -419,7 +448,7 @@ Kommst du nicht weiter, [schreib ein Issue](https://github.com/FabianWeyerstall/
 - Kommt eine Mitteilung nicht durch, versucht Babyphone es weiter und zeigt unter „Reparaturen“ einen Hinweis.
 - Hat das Babyphone Strom, aber kein WLAN, zeigt die Seite auch das an. Dafür braucht Home Assistant Bluetooth in der Nähe.
 - Das Babyphone öffnet den Ton nur, während jemand zuhört, und schließt ihn spätestens 90 Sekunden danach. Vom Babyphone bis zu Home Assistant ist er nicht verschlüsselt, der Schlüssel dafür schon.
-- Mithören geht nur bei geöffneter Seite, unterwegs nur mit Zugriff auf dein Home Assistant, zum Beispiel über VPN.
+- Mithören geht nur bei geöffneter Seite, unterwegs nur mit Zugriff auf dein Home Assistant, zum Beispiel über VPN. Steht das Babyphone selbst woanders, hilft später [WireGuard](#von-unterwegs-mit-wireguard-vorschau).
 
 ## Stand der Tests
 
@@ -431,7 +460,8 @@ Kommst du nicht weiter, [schreib ein Issue](https://github.com/FabianWeyerstall/
 | ESP32-S3-DevKitC-1 N16R8 | Vorlage geprüft, noch auf keinem Gerät gelaufen |
 | Tablet als Elternstation | nur im Browser am Computer erprobt, noch nicht am Tablet |
 | Bild je Babyphone | nur in einer Testumgebung erprobt |
-| Akkustand und WireGuard in Home Assistant | in Arbeit, die Firmware dafür ist noch nicht veröffentlicht |
+| WireGuard | in einem fremden WLAN am S3 Super Mini erprobt, Firmware noch nicht veröffentlicht |
+| Akkustand in Home Assistant | nur in einer Testumgebung erprobt, Firmware noch nicht veröffentlicht |
 | Displays | in Arbeit, noch nicht veröffentlicht |
 
 Die Bilder von Home Assistant und ESPHome stammen aus einer Testumgebung mit erfundenen Namen und Werten. Gehäuse und Displays sind am Computer erzeugt.
