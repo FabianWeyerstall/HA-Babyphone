@@ -4,7 +4,8 @@ const RATE = 16000;
 const LEAD = 1.5; // Sekunden Vorrat gegen Aussetzer im WLAN, wächst nach jeder Lücke und schrumpft, wenn er nicht gebraucht wird
 const MAX_LEAD = 3;
 const MIN_LEAD = 0.4;
-const CALM = 20; // Sekunden ohne Lücke, dann aufholen
+const CALM = 60; // Sekunden ohne Lücke, dann aufholen. Verdoppelt sich nach jeder Lücke.
+const MAX_CALM = 300;
 const SILENCE = 2500; // ms ohne Ton, ab dann ist es nicht mehr "Live"
 const RETRY = 8000; // ms ohne jede Nachricht, dann neu anmelden
 const GAIN_KEY = "babyphone-gain";
@@ -90,6 +91,7 @@ class Player extends EventTarget {
     this._skip = 0;
     this._least = Infinity;
     this._calmFrom = 0;
+    this._calm = CALM;
     this._rate = 100;
     // Ohne Tippen spielt der Browser nichts ab, etwa wenn die Seite über eine Mitteilung aufging
     if (!shared) {
@@ -205,7 +207,11 @@ class Player extends EventTarget {
     const now = this._ctx.currentTime;
     // Nach einer Lücke Vorrat neu aufbauen; ist zu viel aufgelaufen, dieses Stück auslassen
     if (this._next < now) {
-      if (this._next) this._lead = Math.min(this._lead * 1.5, MAX_LEAD);
+      if (this._next) {
+        // Geschrumpft war zu knapp: gleich wieder der volle Vorrat, und länger warten bis zum nächsten Versuch
+        this._lead = Math.min(Math.max(this._lead * 1.5, LEAD), MAX_LEAD);
+        this._calm = Math.min(this._calm * 2, MAX_CALM);
+      }
       this._next = now + this._lead;
       this._least = Infinity;
       this._calmFrom = now;
@@ -232,7 +238,7 @@ class Player extends EventTarget {
   /** Vorrat, der eine Weile nur herumlag, kostet Verzögerung. Die Hälfte davon auslassen, der Rest bleibt als Sicherheit. */
   _catchUp(now) {
     this._least = Math.min(this._least, this._next - now);
-    if (now - this._calmFrom < CALM) return;
+    if (now - this._calmFrom < this._calm) return;
     const spare = this._least / 2;
     this._least = Infinity;
     this._calmFrom = now;
