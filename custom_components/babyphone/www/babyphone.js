@@ -465,6 +465,10 @@ const STYLE = `
   .phones button > span { min-width: 0; }
   .phones small { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; }
   .phones i { flex: none; width: 14px; height: 14px; box-sizing: border-box; border-radius: 7px; border: 2px solid currentColor; }
+  .avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
+  .phones .avatar { width: 42px; height: 42px; margin: 0 0 0 -10px; }
+  .phones .avatar:not([hidden]) + i { align-self: flex-end; width: 16px; height: 16px; margin: 0 -2px -2px -20px; border-radius: 8px; border-color: #fff; }
+  .phones button:not(.online) .avatar + i { background: #5a5f86; }
   .phones .online i { border-color: #fff; background: ${C.online}; }
   .phones .online.sound i { background: ${C.alarm}; }
   .head { padding: 18px 24px 0; }
@@ -565,7 +569,23 @@ const STYLE = `
   .station-form { margin-top: 18px; }
   .station-form label span { display: block; margin: 0 0 6px; font-size: 16px; font-weight: 700; }
   form input { font: inherit; color: ${C.ink}; background: #fff; border: 0; border-radius: 25px; min-height: 50px; padding: 0 20px; box-sizing: border-box; width: 100%; }
-  form input::placeholder { color: #5a5f86; opacity: 1; }
+  form textarea { font: 500 16px/1.4 ui-monospace, Menlo, monospace; color: ${C.ink}; background: #fff; border: 0; border-radius: 25px; padding: 14px 20px; box-sizing: border-box; width: 100%; resize: vertical; }
+  .access form { margin-top: 14px; }
+  .file { position: relative; display: grid; place-items: center; cursor: pointer; }
+  .file input { position: absolute; inset: 0; min-height: 0; height: 100%; opacity: 0; cursor: pointer; }
+  .file:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 3px; }
+  .crop { position: relative; width: min(100%, 300px); aspect-ratio: 1; margin: 18px 0 10px; border-radius: 50%; overflow: hidden; background: #000; }
+  .crop canvas { display: block; width: 100%; height: 100%; border-radius: 50%; touch-action: none; cursor: grab; }
+  .crop canvas:focus-visible { outline: 3px solid #fff; outline-offset: -5px; }
+  .crop svg { position: absolute; inset: 0; pointer-events: none; }
+  .current { display: block; width: 120px; height: 120px; margin-top: 18px; border-radius: 50%; }
+  .samples { margin-top: 10px; }
+  .samples h3 { margin: 6px 0 10px; font-size: 16px; font-weight: 700; }
+  .sample-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 12px 8px; margin-bottom: 14px; }
+  .sample-row button { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 4px 0; border: 0; border-radius: 16px; background: none; color: inherit; font: inherit; font-size: 14px; line-height: 1.2; cursor: pointer; }
+  .sample-row button:focus-visible { outline: 3px solid #fff; }
+  .sample-row img { width: 84px; height: 84px; border-radius: 50%; }
+  form input::placeholder, form textarea::placeholder { color: #5a5f86; opacity: 1; }
   @media (min-width: 900px) {
     .full .scene { min-height: max(72vh, 580px); }
     .full .phones { flex-wrap: wrap; }
@@ -576,10 +596,18 @@ const STYLE = `
     .full .controls { width: 460px; align-self: center; }
     .ground { grid-template-columns: 1fr 1fr; gap: 56px 72px; max-width: none;
       padding: 48px max(32px, calc(50% - 540px)) 64px; }
-    .ground .history-section { grid-row: span 3; }
+    .ground .history-section { grid-row: span 5; }
   }
   @media (prefers-reduced-motion: reduce) { *, *::after { transition: none !important; scroll-behavior: auto !important; } }
 `;
+
+/** Beispielbilder in www/bilder, dieselben wie in der iPhone-App (Samples.swift) */
+const SAMPLES = {
+  Kinderzimmer: { kinderzimmer: "Fenster mit Mond", mobile: "Mobile", teddy: "Teddy im Bett" },
+  Tiere: { fuchs: "Fuchs", eule: "Eule", hase: "Hase", elefant: "Elefant" },
+  Wald: { waldnacht: "Wald bei Nacht", waldtag: "Wald am Morgen", reh: "Reh im Wald" },
+};
+const sampleUrl = (name) => new URL(`bilder/${name}.jpg`, import.meta.url).pathname;
 
 const SCENE = `
   <div class="scene">
@@ -634,6 +662,30 @@ const GROUND = `
       </div>
       <p class="note station-note" role="status"></p>
     </section>
+    <section class="picture-section">
+      <h2>Bild</h2>
+      <p>Daran erkennst du dieses Babyphone auf einen Blick, zum Beispiel mit einem Foto deines Kindes. Es erscheint hier, auf der Karte im Dashboard, auf der Elternstation und als Hintergrund auf dem runden Display.</p>
+      <img class="current" alt="Bild dieses Babyphones" hidden>
+      <div class="editor" hidden>
+        <div class="crop">
+          <canvas width="466" height="466" tabindex="0" role="img" aria-label="Ausschnitt. Mit den Pfeiltasten verschieben, mit Plus und Minus vergrößern."></canvas>
+          <svg viewBox="0 0 466 466" aria-hidden="true">
+            <defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset=".13" stop-color="#000" stop-opacity=".62"/><stop offset=".22" stop-color="#000" stop-opacity=".25"/><stop offset=".36" stop-color="#000" stop-opacity=".25"/><stop offset=".46" stop-color="#000" stop-opacity=".66"/></linearGradient></defs>
+            <rect width="466" height="466" fill="url(#shade)"/>
+            <g fill="#fff" text-anchor="middle" font-weight="700"><text x="233" y="258" font-size="52">Alles ruhig</text><text x="233" y="300" font-size="26">34 dB</text></g>
+          </svg>
+        </div>
+        <label class="fine">Größe<input type="range" class="zoom" min="0" max="100" step="1"></label>
+        <p class="note">Verschieb das Bild mit dem Finger oder der Maus. So ähnlich sieht es auf dem runden Display aus, hinter der Schrift wird es dort zusätzlich unscharf.</p>
+        <div class="buttons"><button class="pill save">Speichern</button><button class="pill cancel">Abbrechen</button></div>
+      </div>
+      <div class="buttons choose"><label class="pill file"><span></span><input type="file" accept="image/*"></label><button class="pill remove" hidden></button></div>
+      <details class="samples">
+        <summary>Beispielbilder</summary>
+        ${Object.entries(SAMPLES).map(([group, all]) => `<h3>${group}</h3><div class="sample-row">${Object.entries(all).map(([name, label]) => `<button data-sample="${name}"><img alt="" width="84" height="84" loading="lazy" src="${sampleUrl(name)}"><span>${label}</span></button>`).join("")}</div>`).join("")}
+      </details>
+      <p class="note picture-note" role="status"></p>
+    </section>
     <section class="connection">
       <h2>Verbindung</h2>
       <label class="row" data-role="bluetooth"><span>Bluetooth<small>nur für die Babyphone-App und die Elternstation mit eigenem Display</small></span><input type="checkbox" class="switch" role="switch"></label>
@@ -647,6 +699,22 @@ const GROUND = `
         </form>
       </details>
       <p class="note wifi-note" role="status"></p>
+    </section>
+    <section class="vpn">
+      <h2>Von unterwegs</h2>
+      <p>Mit WireGuard erreicht das Babyphone Home Assistant auch aus einem fremden WLAN, zum Beispiel bei den Großeltern.</p>
+      <label class="row" data-role="wireguard"><span>WireGuard<small>Lass es unterwegs an, sonst verliert Home Assistant das Babyphone. Wieder einschalten geht dann nur in der Babyphone-App oder mit 5 Sekunden OK (BOOT) am Gerät.</small></span><input type="checkbox" class="switch" role="switch"></label>
+      <div class="row line" data-role="tunnel"><span>Tunnel<small></small></span><strong class="value"></strong></div>
+      <details class="access line"><summary>Zugang eintragen</summary>
+        <p class="note">Lege in deinem WireGuard-Server, zum Beispiel in UniFi, einen neuen Client nur für dieses Babyphone an und lade die Konfigurationsdatei herunter. Wähle sie hier aus oder füge ihren Text ein.</p>
+        <form>
+          <label class="pill file">Datei auswählen<input type="file"></label>
+          <textarea name="config" rows="7" placeholder="[Interface]&#10;PrivateKey = …" aria-label="Text der WireGuard-Konfiguration" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" required></textarea>
+          <button class="pill">Speichern und einschalten</button>
+        </form>
+        <button class="pill slim more forget">Zugang vom Babyphone löschen</button>
+      </details>
+      <p class="note vpn-note" role="status"></p>
     </section>
   </div>`;
 
@@ -689,7 +757,7 @@ function short(name) {
   return /\p{L}/u.test(rest) ? rest : name;
 }
 
-/** "Theo", "Theo und Emma", "Theo, Emma und Lina" */
+/** "Mia", "Mia und Emma", "Mia, Emma und Lina" */
 const list = (names) => names.join(", ").replace(/, ([^,]*)$/, " und $1");
 
 /** "1 Stunde 40 Minuten" */
@@ -710,6 +778,126 @@ const make = (tag, props, ...children) => {
   el.append(...children);
   return el;
 };
+
+const PICTURE = 466; // Punkte, so groß ist das runde Display
+const PICTURE_BYTES = 96 * 1024;
+
+/** Der Ausschnitt eines Bildes: verschieben, vergrößern und als kleines JPEG ausgeben */
+class Crop {
+  constructor(canvas, zoom) {
+    this._canvas = canvas;
+    this._zoom = zoom;
+    this._fingers = new Map();
+    zoom.oninput = () => this._scaleTo(this._min * 6 ** (zoom.value / 100));
+    canvas.onpointerdown = (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      this._fingers.set(e.pointerId, e);
+    };
+    canvas.onpointerup = canvas.onpointercancel = (e) => this._fingers.delete(e.pointerId);
+    canvas.onpointermove = (e) => this._drag(e);
+    canvas.onwheel = (e) => {
+      e.preventDefault();
+      this._scaleTo(this._scale * Math.exp(-e.deltaY / 400), ...this._at(e));
+    };
+    canvas.onkeydown = (e) => {
+      const [x, y] = { ArrowLeft: [12, 0], ArrowRight: [-12, 0], ArrowUp: [0, 12], ArrowDown: [0, -12] }[e.key] ?? [];
+      const factor = { "+": 1.1, "-": 1 / 1.1 }[e.key];
+      if (x === undefined && !factor) return;
+      e.preventDefault();
+      if (factor) return this._scaleTo(this._scale * factor);
+      this._x += x;
+      this._y += y;
+      this._draw();
+    };
+  }
+
+  async open(file) {
+    const image = new Image();
+    const url = URL.createObjectURL(file);
+    try {
+      image.src = url;
+      await image.decode();
+      if (!image.naturalWidth || !image.naturalHeight) throw new Error();
+    } catch {
+      throw new Error("Dieses Bild lässt sich hier nicht öffnen. Nimm ein JPEG oder PNG.");
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    this._image = image;
+    this._scale = this._min = PICTURE / Math.min(image.naturalWidth, image.naturalHeight); // immer ohne Rand
+    this._x = (PICTURE - image.naturalWidth * this._scale) / 2;
+    this._y = (PICTURE - image.naturalHeight * this._scale) / 2;
+    this._draw();
+  }
+
+  close() {
+    this._image = null;
+    this._fingers.clear();
+  }
+
+  /** Base64. Das Display hat wenig Platz, notfalls wird die Qualität geringer. */
+  async jpeg() {
+    for (let quality = 0.85; quality > 0.1; quality -= 0.1) {
+      const blob = await new Promise((done) => this._canvas.toBlob(done, "image/jpeg", quality));
+      if (blob?.type !== "image/jpeg") break;
+      if (blob.size <= PICTURE_BYTES) return new Promise((done, failed) => {
+        const reader = new FileReader();
+        reader.onload = () => done(reader.result.split(",")[1]);
+        reader.onerror = failed;
+        reader.readAsDataURL(blob);
+      });
+    }
+    throw new Error("Aus diesem Bild lässt sich kein passendes machen. Nimm bitte ein anderes.");
+  }
+
+  _at(e) {
+    const box = this._canvas.getBoundingClientRect();
+    return [((e.clientX - box.left) / box.width) * PICTURE, ((e.clientY - box.top) / box.height) * PICTURE];
+  }
+
+  _drag(e) {
+    const last = this._fingers.get(e.pointerId);
+    if (!last || !this._image) return;
+    const others = [...this._fingers.values()].filter((f) => f.pointerId !== e.pointerId);
+    this._fingers.set(e.pointerId, e);
+    const [ax, ay] = this._at(last);
+    const [bx, by] = this._at(e);
+    if (others.length) {
+      // Zwei Finger: um den anderen herum vergrößern
+      const [ox, oy] = this._at(others[0]);
+      const before = Math.hypot(ax - ox, ay - oy);
+      if (before > 10) this._scaleTo((this._scale * Math.hypot(bx - ox, by - oy)) / before, ox, oy);
+      return;
+    }
+    this._x += bx - ax;
+    this._y += by - ay;
+    this._draw();
+  }
+
+  _scaleTo(scale, x = PICTURE / 2, y = PICTURE / 2) {
+    if (!this._image) return;
+    scale = Math.max(this._min, Math.min(this._min * 6, scale));
+    this._x = x - ((x - this._x) * scale) / this._scale;
+    this._y = y - ((y - this._y) * scale) / this._scale;
+    this._scale = scale;
+    this._draw();
+  }
+
+  _draw() {
+    if (!this._image) return;
+    const w = this._image.naturalWidth * this._scale;
+    const h = this._image.naturalHeight * this._scale;
+    this._x = Math.min(0, Math.max(PICTURE - w, this._x));
+    this._y = Math.min(0, Math.max(PICTURE - h, this._y));
+    const pen = this._canvas.getContext("2d");
+    pen.fillStyle = "#000"; // hinter durchsichtigen Bildern
+    pen.fillRect(0, 0, PICTURE, PICTURE);
+    pen.imageSmoothingQuality = "high";
+    pen.drawImage(this._image, this._x, this._y, w, h);
+    this._zoom.value = (Math.log(this._scale / this._min) / Math.log(6)) * 100;
+    fill(this._zoom);
+  }
+}
 
 /** Ein Babyphone: Zustand und Mithören, mit `full` auch Verlauf und alle Einstellungen */
 class BabyphoneView extends HTMLElement {
@@ -738,11 +926,12 @@ class BabyphoneView extends HTMLElement {
       menu.onclick = () => this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }));
       top.append(
         menu,
+        make("img", { className: "avatar", alt: "", hidden: true }),
         make("span", { className: "name", textContent: phone.name }),
         jump("Verlauf", '<path d="M2 17l5-7 3.5 4L15 5l5 12"/>', ".history-section"),
         jump("Einstellungen", '<path d="M3 7h8M17 7h2M3 15h2M11 15h8"/><circle cx="14" cy="7" r="2.6"/><circle cx="8" cy="15" r="2.6"/>', ".settings-section"),
       );
-    } else top.append(make("span", { className: "name", textContent: phone.name }), this.$(".stat"));
+    } else top.append(make("img", { className: "avatar", alt: "", hidden: true }), make("span", { className: "name", textContent: phone.name }), this.$(".stat"));
     this.$(".listen").onclick = () => {
       if (player.entryId !== phone.entry_id) player.start(this._hass, phone.entry_id);
       else if (player.blocked) player.resume();
@@ -782,6 +971,22 @@ class BabyphoneView extends HTMLElement {
   set nearby(value) {
     if (this._phone.nearby === value) return;
     this._phone.nearby = value;
+    this._update();
+  }
+
+  /** Kennung des Bildes, leer ohne. Das Bild selbst wird nur geholt, wenn sie sich ändert. */
+  set picture(version = "") {
+    if (this._wantedPicture === version) return;
+    this._wantedPicture = version;
+    if (!version) return this._setPicture("");
+    this._hass.callWS({ type: "babyphone/picture", entry_id: this.entryId }).then(
+      ({ data }) => this._wantedPicture === version && this._setPicture(data),
+      () => (this._wantedPicture = undefined), // beim nächsten Mal wieder
+    );
+  }
+
+  _setPicture(base64) {
+    this.pictureUrl = base64 && `data:image/jpeg;base64,${base64}`;
     this._update();
   }
 
@@ -845,7 +1050,7 @@ class BabyphoneView extends HTMLElement {
   /** Die letzten Einstellungen aus dem Verlauf von Home Assistant */
   async _loadLast() {
     this._last = {};
-    const roles = ["sensitivity", "threshold", "gate", "bluetooth", "wifi", "wifi_saved"].filter((role) => this._phone.entities[role]);
+    const roles = ["sensitivity", "threshold", "gate", "bluetooth", "wifi", "wifi_saved", "wireguard"].filter((role) => this._phone.entities[role]);
     try {
       const history = await this._hass.callWS({
         type: "history/history_during_period",
@@ -869,13 +1074,13 @@ class BabyphoneView extends HTMLElement {
 
   _bindSettings() {
     const id = this._phone.entities;
-    const on = (role, event, run) => {
+    const on = (role, event, run, note = ".action") => {
       const row = this.$(`[data-role=${role}]`);
       row.hidden = !id[role];
       const el = row.querySelector("input");
       if (event) (el ?? row)[event] = async (e) => {
         this._held.add(role);
-        const ok = await this._try(".action", () => run(e.target));
+        const ok = await this._try(note, () => run(e.target));
         // Der neue Wert kommt kurz nach der Antwort. Nach einem Fehler gilt sofort wieder der alte.
         setTimeout(() => this._held.delete(role) && this._update(), ok ? 1500 : 0);
       };
@@ -905,6 +1110,9 @@ class BabyphoneView extends HTMLElement {
       return `Das Babyphone tut jetzt so, als würde dein Kind weinen. Gleich kommt eine Mitteilung aufs Handy.${this._mine ? "" : " Zu hören ist das Weinen nur beim Mithören."}`;
     });
     on("wifi");
+    on("tunnel");
+    this._bindAccess(on);
+    this._bindPicture();
     const actions = this._phone.actions;
     this._bindStation();
     this.$(".add form").onsubmit = (e) => {
@@ -1085,6 +1293,7 @@ class BabyphoneView extends HTMLElement {
     if (notify.getAttribute("aria-checked") !== String(on)) notify.setAttribute("aria-checked", on);
     set(".notify small", this._notifyText(on));
     this.$(".volume").hidden = !this._mine;
+    this._renderPicture();
     this._renderPhones();
     this._paint();
     if (this._full) this._renderSettings(this._state("reported"));
@@ -1094,14 +1303,14 @@ class BabyphoneView extends HTMLElement {
     if (!this._views || this._views.length < 2 || this.hidden) return;
     const moods = this._views.map((view) => view.mood);
     const online = this._views.map((view) => view.online);
-    const key = this._views.map((view, i) => [moods[i], online[i], view._mine, view._micFault, view._phone.name]).join();
+    const key = this._views.map((view, i) => [moods[i], online[i], view._mine, view._micFault, view._phone.name, view._wantedPicture, Boolean(view.pictureUrl)]).join();
     const nav = this.$(".phones");
     nav.hidden = false;
     if (key === this._moods) return;
     this._moods = key;
     // Knöpfe behalten, sonst verliert die Tastatur den Fokus
     if (nav.children.length !== this._views.length)
-      nav.replaceChildren(...this._views.map((view) => make("button", {}, make("i", {}), make("span", {}, make("span", {}), make("small", {})))));
+      nav.replaceChildren(...this._views.map((view) => make("button", {}, make("img", { className: "avatar", alt: "" }), make("i", {}), make("span", {}, make("span", {}), make("small", {})))));
     const chosen = nav.children[this._views.indexOf(this)];
     if (!this._centered) {
       this._centered = true; // das gewählte soll zu sehen sein, auch wenn es weiter rechts steht
@@ -1112,6 +1321,7 @@ class BabyphoneView extends HTMLElement {
       const text = !online[i] ? "Nicht verbunden"
         : moods[i] === "sound" ? (view._mine ? "Geräusch, du hörst mit" : "Geräusch erkannt")
         : moods[i] === "listening" ? "Du hörst mit" : view._micFault ? TITLES.mic : "Verbunden";
+      show(button.querySelector("img"), view.pictureUrl);
       button.className = `${moods[i]} ${online[i] ? "online" : ""}`;
       button.onclick = () => this._choose(view);
       button.querySelector("span span").textContent = short(view._phone.name);
@@ -1217,6 +1427,136 @@ class BabyphoneView extends HTMLElement {
     this.$(".art").innerHTML = art;
   }
 
+  /** Das Bild: auswählen, zuschneiden, speichern. Verkleinert wird es hier im Browser. */
+  _bindPicture() {
+    const editor = this.$(".editor");
+    const crop = new Crop(this.$(".crop canvas"), this.$(".zoom"));
+    const note = ".picture-note";
+    const edit = (open) => {
+      this._cropping = open;
+      if (!open) crop.close();
+      editor.hidden = !open;
+      this.$(".choose").hidden = this.$(".samples").hidden = open;
+      this._renderPicture();
+    };
+    const send = async (data) => {
+      const { version, sent } = await this._hass.callWS({ type: "babyphone/picture_set", entry_id: this.entryId, data });
+      this._wantedPicture = version;
+      this._setPicture(data);
+      return sent;
+    };
+    const file = this.$(".picture-section [type=file]");
+    file.onchange = () => {
+      const [chosen] = file.files;
+      file.value = "";
+      if (chosen) this._try(note, async () => {
+        await crop.open(chosen);
+        edit(true);
+      });
+    };
+    this.$(".samples").onclick = ({ target }) => {
+      const name = target.closest("[data-sample]")?.dataset.sample;
+      if (name) this._try(note, async () => {
+        const answer = await fetch(sampleUrl(name)).catch(() => undefined);
+        if (!answer?.ok) throw new Error("Das Beispielbild ließ sich nicht laden. Versuch es noch einmal.");
+        await crop.open(await answer.blob());
+        edit(true);
+        editor.scrollIntoView({ block: "nearest" });
+      });
+    };
+    this.$(".cancel").onclick = () => edit(false);
+    const save = this.$(".save");
+    save.onclick = async () => {
+      save.disabled = true;
+      this.$(note).textContent = "Wird gespeichert …";
+      await this._try(note, async () => {
+        const sent = await send(await crop.jpeg());
+        edit(false);
+        if (sent) return "Gespeichert. Das runde Display zeigt es, sobald es über WLAN mit dem Babyphone verbunden ist.";
+        if (this.online && !this._phone.actions.bild_senden) return "Gespeichert, aber nur in Home Assistant. Für das runde Display braucht das Babyphone eine neuere Firmware.";
+        return "In Home Assistant gespeichert. Zum Babyphone kommt es, sobald das wieder erreichbar ist.";
+      });
+      save.disabled = false;
+    };
+    const remove = this.$(".remove");
+    const ask = (sure) => {
+      remove.classList.toggle("sure", sure);
+      remove.textContent = sure ? "Wirklich löschen?" : "Löschen";
+    };
+    ask(false);
+    remove.onblur = () => ask(false);
+    remove.onclick = () => {
+      if (!remove.classList.contains("sure")) return ask(true);
+      ask(false);
+      this._try(note, async () => {
+        await send("");
+        return "Gelöscht.";
+      });
+    };
+  }
+
+  /** Überall, wo das Bild steht, außer in der Auswahl oben */
+  _renderPicture() {
+    const url = this.pictureUrl ?? "";
+    show(this.$(".top .avatar"), url);
+    if (!this._full) return;
+    show(this.$(".current"), this._cropping ? "" : url);
+    this.$(".remove").hidden = !url;
+    this.$(".choose .file span").textContent = url ? "Anderes Bild auswählen" : "Bild auswählen";
+  }
+
+  /** WireGuard: Der Zugang geht direkt ans Babyphone, Home Assistant speichert ihn nicht */
+  _bindAccess(on) {
+    const { entities: id, actions } = this._phone;
+    this.$(".vpn").hidden = !id.wireguard && !actions.wireguard_einrichten;
+    on("wireguard", "onchange", async (el) => {
+      const wanted = el.checked;
+      await this._call("switch", wanted ? "turn_on" : "turn_off", { entity_id: id.wireguard });
+      if (!wanted) return "Ausgeschaltet.";
+      // Ohne Zugang bleibt der Schalter aus, einen Fehler meldet ESPHome dabei nicht
+      await new Promise((done) => setTimeout(done, 1500));
+      if (this._state("wireguard")?.state === "off") throw new Error("Trag zuerst den Zugang ein.");
+      return "Eingeschaltet.";
+    }, ".vpn-note");
+    const form = this.$(".access form");
+    const { config } = form;
+    const file = form.querySelector("[type=file]");
+    file.onchange = async () => {
+      const [chosen] = file.files;
+      file.value = ""; // dieselbe Datei soll sich noch einmal wählen lassen
+      if (chosen) this._try(".vpn-note", async () => {
+        if (chosen.size > 2048) throw new Error("Das ist keine WireGuard-Konfiguration.");
+        config.value = await chosen.text();
+        return "Datei gelesen. Tippe jetzt auf „Speichern und einschalten“.";
+      });
+    };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      this._try(".vpn-note", async () => {
+        if (!/PrivateKey/i.test(config.value) || !/Endpoint/i.test(config.value))
+          throw new Error("Das ist keine WireGuard-Konfiguration. Füge den ganzen Text der Datei ein.");
+        await this._call("esphome", actions.wireguard_einrichten, { konfiguration: config.value });
+        form.reset();
+        this.$(".access").open = false;
+        return "Gespeichert und eingeschaltet. Das Babyphone startet kurz neu.";
+      });
+    };
+    const forget = this.$(".forget");
+    const ask = (sure) => {
+      forget.classList.toggle("sure", sure);
+      forget.textContent = sure ? "Wirklich löschen?" : "Zugang vom Babyphone löschen";
+    };
+    forget.onblur = () => ask(false);
+    forget.onclick = () => {
+      if (!forget.classList.contains("sure")) return ask(true);
+      ask(false);
+      this._try(".vpn-note", async () => {
+        await this._call("esphome", actions.wireguard_entfernen, {});
+        return "Gelöscht. Das Babyphone startet kurz neu. Lösche den Client auch in deinem WireGuard-Server.";
+      });
+    };
+  }
+
   _renderSettings(last) {
     this._renderStations();
     const online = this.online;
@@ -1271,6 +1611,17 @@ class BabyphoneView extends HTMLElement {
       row.querySelector(".wifi-label").textContent = online ? "Verbunden mit" : "Zuletzt verbunden mit";
       row.querySelector(".value").textContent = value ?? "unbekannt";
     });
+    each("wireguard", (_row, value, el) => (el.checked = value === "on"));
+    each("tunnel", (row, value) => {
+      const on = this._known("wireguard") === "on";
+      row.hidden = !this._phone.entities.tunnel || !on;
+      row.querySelector(".value").textContent = !online ? "unbekannt" : value === "on" ? "Verbunden" : "Nicht verbunden";
+      row.querySelector("small").textContent = online && value !== "on" ? "Zu Hause ist das normal, viele Router lassen ihn von innen nicht zu." : "";
+    });
+    const access = this.$(".access");
+    access.classList.toggle("stale", !online);
+    access.inert = !online;
+    access.hidden = online && !this._phone.actions.wireguard_einrichten;
     const add = this.$(".add");
     add.classList.toggle("stale", !online);
     add.inert = !online;
@@ -1395,6 +1746,8 @@ const STATION_STYLE = `
   .tile strong { display: block; font-size: 22px; font-weight: 700; overflow-wrap: anywhere; line-height: 1.1; }
   .tile span { display: block; margin-top: 4px; }
   .tile button { margin-top: 12px; }
+  .tile img { display: block; width: 52px; height: 52px; margin-bottom: 10px; border-radius: 50%; }
+  .big .tile img { width: clamp(96px, 30cqw, 220px); height: auto; aspect-ratio: 1; margin-bottom: 16px; }
   .tile.off { background: #17192b; color: #aab; }
   .big .tile { flex: 1 1 320px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 28px; container-type: inline-size; }
   .big .tile strong { font-size: 44px; font-size: clamp(32px, 15cqw, 104px); letter-spacing: -.02em; }
@@ -1589,8 +1942,9 @@ class BabyphoneStation extends HTMLElement {
   _tiles(box, tiles) {
     const old = new Map([...box.children].map((el) => [el.dataset.id, el]));
     const wanted = tiles.map(({ id, kind, title, text, more = "", button = "", press }) => {
-      const el = old.get(id) ?? make("div", {}, make("strong", {}), make("span", {}), make("span", {}), make("button", {}));
-      const [name, line, second, action] = el.children;
+      const el = old.get(id) ?? make("div", {}, make("img", { alt: "" }), make("strong", {}), make("span", {}), make("span", {}), make("button", {}));
+      const [image, name, line, second, action] = el.children;
+      show(image, this.views.find((view) => id.includes(view.entryId))?.pictureUrl);
       el.dataset.id = id;
       el.className = `tile ${kind}`;
       for (const [node, value] of [[name, title], [line, text], [second, more], [action, button]]) {
@@ -1706,6 +2060,12 @@ class Toasts {
 }
 
 /** Füllt den Regler links vom Knopf */
+/** Ein Bild zeigen oder verstecken. Schreibt nur bei Änderung, denn das läuft jede Sekunde. */
+function show(img, url = "") {
+  if (img.hidden === Boolean(url)) img.hidden = !url;
+  if (url && img.src !== url) img.src = url;
+}
+
 function fill(range) {
   range.style.setProperty("--fill", `${((range.value - range.min) / (range.max - range.min)) * 100}%`);
 }
@@ -1742,8 +2102,8 @@ class BabyphoneBase extends HTMLElement {
     }
     const wanted = this._pick(phones);
     // Ob Mitteilungen ankommen, ändert sich im Betrieb. Dafür wird nichts umgebaut.
-    const key = JSON.stringify(wanted, (name, value) => (name === "silent" || name === "nearby" ? undefined : value));
-    if (key === this._shown) wanted.forEach(({ silent, nearby }, i) => Object.assign(this._views[i], { silent, nearby }));
+    const key = JSON.stringify(wanted, (name, value) => (["silent", "nearby", "picture"].includes(name) ? undefined : value));
+    if (key === this._shown) wanted.forEach(({ silent, nearby, picture }, i) => Object.assign(this._views[i], { silent, nearby, picture }));
     // Während jemand zuhört, nichts umbauen
     if (key === this._shown || (this._views.length && player.entryId)) return;
     this._shown = key;
@@ -1751,6 +2111,7 @@ class BabyphoneBase extends HTMLElement {
       const view = document.createElement("babyphone-view");
       view.setup(phone, this._full);
       view.hass = this._hass;
+      view.picture = phone.picture;
       return view;
     });
     const empty = Object.assign(document.createElement("p"), { textContent: "Kein Babyphone eingerichtet." });

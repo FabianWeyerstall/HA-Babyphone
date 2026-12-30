@@ -25,4 +25,7 @@ NAMES = {
     "wifi": "WLAN",
     "uptime": "Laufzeit",
     "wifi_saved": "Gespeicherte WLANs",
+    "wireguard": "WireGuard",
+    "tunnel": "WireGuard-Tunnel",
+    "picture": "Bild",
 }

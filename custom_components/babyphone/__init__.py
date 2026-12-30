@@ -7,13 +7,13 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.auth.permissions.const import POLICY_READ
+from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryNotReady, Unauthorized
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er, issue_registry as ir
 from homeassistant.helpers.event import async_track_entity_registry_updated_event
 from homeassistant.helpers.start import async_at_started
@@ -25,6 +25,7 @@ from .alarm import Alarm
 from .audio import Audio
 from .const import CONF_ACTIVE, CONF_DEVICE, CONF_FAULT, CONF_NOISE, CONF_PHONES, DOMAIN, PANEL
 from .device import action, entities, nearby
+from .picture import Picture, forget
 from .push import notify_service
 from .reach import watch
 from .station import Stations
@@ -39,6 +40,7 @@ class Babyphone:
     """Was zu einem eingerichteten Babyphone läuft."""
 
     audio: Audio
+    picture: Picture
     start_alarms: Callable[[], None]  # beendet die alten und richtet sich nach Optionen und Schalter
     alarms: list[Alarm] = field(default_factory=list)
 
@@ -67,6 +69,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         [
             StaticPathConfig(url, str(www / "babyphone.js"), True),
             StaticPathConfig(f"/{DOMAIN}_files/fonts", str(www / "fonts"), True),
+            StaticPathConfig(f"/{DOMAIN}_files/bilder", str(www / "bilder"), True),
         ]
     )
     hass.data[DOMAIN] = f"{url}?v={version}"
@@ -76,6 +79,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     websocket_api.async_register_command(hass, ws_list)
     websocket_api.async_register_command(hass, ws_listen)
     websocket_api.async_register_command(hass, ws_station)
+    websocket_api.async_register_command(hass, ws_picture)
+    websocket_api.async_register_command(hass, ws_picture_set)
     return True
 
 
@@ -84,7 +89,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
     found = entities(hass, device_id)
     if "noise" not in found or "mic_fault" not in found:
         raise ConfigEntryNotReady("Das Babyphone fehlt in der Integration ESPHome")
-    entry.runtime_data = Babyphone(Audio(hass, device_id), lambda: start_alarms(hass))
+    picture = Picture(hass, entry.entry_id, device_id)
+    entry.runtime_data = Babyphone(Audio(hass, device_id), picture, lambda: start_alarms(hass))
+    entry.async_on_unload(await picture.load())
 
     if PANEL not in hass.data.get(frontend.DATA_PANELS, {}):
         await panel_custom.async_register_panel(
@@ -172,6 +179,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool
     return True
 
 
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    await forget(hass, entry.entry_id)
+
+
 @callback
 def _allowed(hass: HomeAssistant, connection: websocket_api.ActiveConnection, entry: BabyphoneEntry) -> bool:
     """Wer das Geräusch nicht sehen darf, darf auch nicht zuhören."""
@@ -198,6 +209,7 @@ def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
                 "name": _name(hass, entry),
                 "phones": len(entry.options[CONF_PHONES]),
                 "silent": _silent(hass, entry),
+                "picture": entry.runtime_data.picture.version,
                 "nearby": nearby(hass, entry.data[CONF_DEVICE]),
                 "reports": {"noise": entry.options[CONF_NOISE], "fault": entry.options[CONF_FAULT]},
                 "entities": {
@@ -206,7 +218,13 @@ def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
                 },
                 "actions": {
                     name: action(hass, entry.data[CONF_DEVICE], name)
-                    for name in ("wlan_hinzufuegen", "wlan_entfernen")
+                    for name in (
+                        "wlan_hinzufuegen",
+                        "wlan_entfernen",
+                        "wireguard_einrichten",
+                        "wireguard_entfernen",
+                        "bild_senden",
+                    )
                 },
             }
             for entry in hass.config_entries.async_loaded_entries(DOMAIN)
@@ -225,8 +243,7 @@ def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
 )
 def ws_listen(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Live-Ton, geht über die angemeldete Verbindung von Home Assistant."""
-    entry = hass.config_entries.async_get_entry(msg["entry_id"])
-    if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
+    if (entry := _loaded(hass, msg)) is None:
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Babyphone nicht gefunden")
         return
 
@@ -270,3 +287,47 @@ def ws_station(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
         case "end":
             stations.end(msg["station"])
     connection.send_result(msg["id"], {"running": running, "stations": stations.overview()})
+
+
+@callback
+def _loaded(hass: HomeAssistant, msg: dict[str, Any]) -> BabyphoneEntry | None:
+    entry = hass.config_entries.async_get_entry(msg["entry_id"])
+    return entry if entry and entry.domain == DOMAIN and entry.state is ConfigEntryState.LOADED else None
+
+
+@callback
+@websocket_api.websocket_command({vol.Required("type"): "babyphone/picture", vol.Required("entry_id"): str})
+def ws_picture(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Das Bild als JPEG in Base64."""
+    if (entry := _loaded(hass, msg)) is None:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Babyphone nicht gefunden")
+        return
+    if not _allowed(hass, connection, entry):
+        raise Unauthorized
+    picture = entry.runtime_data.picture
+    connection.send_result(msg["id"], {"version": picture.version, "data": picture.data})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "babyphone/picture_set",
+        vol.Required("entry_id"): str,
+        vol.Required("data"): vol.All(str, vol.Length(max=200_000)),
+    }
+)
+@websocket_api.async_response
+async def ws_picture_set(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Neues Bild, fertig zugeschnitten. Leer löscht es."""
+    if (entry := _loaded(hass, msg)) is None:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Babyphone nicht gefunden")
+        return
+    noise = entities(hass, entry.data[CONF_DEVICE]).get("noise", "")
+    if not connection.user.permissions.check_entity(noise, POLICY_CONTROL):
+        raise Unauthorized
+    picture = entry.runtime_data.picture
+    try:
+        sent = await picture.set(msg["data"])
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, str(err))
+        return
+    connection.send_result(msg["id"], {"version": picture.version, "sent": sent})

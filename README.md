@@ -26,6 +26,7 @@ Danach: [So bedienst du es](#so-bedienst-du-es) · [Tablet als Elternstation](#t
 - **Empfindlichkeit** in drei Stufen oder genau in Dezibel (dB)
 - **Verlauf** der letzten 24 Stunden mit Uhrzeit und Lautstärke, ohne Tonaufnahme
 - **Mehrere Babyphones** auf einer Seite
+- **Ein Bild je Babyphone**, zum Beispiel ein Foto deines Kindes oder eines von zehn Beispielbildern
 - **Tablet als Elternstation**, die den Ton von selbst abspielt
 - **Karte** für dein Dashboard und Entitäten für eigene Automationen
 
@@ -257,6 +258,7 @@ Benutzt du Home Assistant im hellen Design, ist der ruhige Bildschirm hell statt
 - **Wann soll es sich melden?** *Jeder Laut* meldet ab 50 dB, *Quengeln und Weinen* ab 60 dB, *Nur lautes Weinen* ab 70 dB. Mit dem Regler geht es genauer. Die Werte sind ungefähr, das Babyphone ist kein Messgerät.
 - **Überwachung:** Ausgeschaltet kommen keine Alarme und keine Warnungen, auch wenn das Babyphone ausgesteckt ist. Schließt du es wieder an, kommt nur eine kurze Info.
 - **Rauschen ausblenden** schaltet den Ton beim Mithören stumm, solange es still ist.
+- **Bild:** Wähle ein Foto oder ein Beispielbild und schieb es zurecht. Du siehst es auf dieser Seite, auf der Karte und auf der Elternstation. Gespeichert wird es nur in deinem Home Assistant. Hintergrund auf dem runden Display wird es erst mit der Firmware für die Displays, die noch nicht veröffentlicht ist.
 
 **Karte fürs Dashboard:** Dashboard bearbeiten, *Karte hinzufügen*, **Babyphone** wählen. Bei mehreren Babyphones gibst du mit `name:` an, welches gemeint ist.
 
@@ -393,6 +395,7 @@ Kommst du nicht weiter, [schreib ein Issue](https://github.com/FabianWeyerstall/
 | Mikrofon INMP441 | Test am echten Mikrofon steht noch aus, bisher nur mit Testgeräuschen |
 | ESP32-S3-DevKitC-1 N16R8 | Vorlage geprüft, noch auf keinem Gerät gelaufen |
 | Tablet als Elternstation | nur im Browser am Computer erprobt, noch nicht am Tablet |
+| Bild je Babyphone | nur in einer Testumgebung erprobt |
 | Displays | in Arbeit, noch nicht veröffentlicht |
 
 Die Bilder von Home Assistant und ESPHome stammen aus einer Testumgebung mit erfundenen Namen und Werten. Gehäuse und Displays sind am Computer erzeugt.
