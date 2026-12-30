@@ -11,11 +11,11 @@ from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
-from homeassistant.const import Platform
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, Platform
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er, issue_registry as ir
-from homeassistant.helpers.event import async_track_entity_registry_updated_event
+from homeassistant.helpers.event import async_track_entity_registry_updated_event, async_track_state_change_event
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
@@ -23,8 +23,8 @@ from homeassistant.util.hass_dict import HassKey
 
 from .alarm import Alarm
 from .audio import Audio
-from .const import CONF_ACTIVE, CONF_DEVICE, CONF_FAULT, CONF_NOISE, CONF_PHONES, DOMAIN, PANEL
-from .device import action, entities, nearby
+from .const import CONF_ACTIVE, CONF_DEVICE, CONF_FAULT, CONF_NOISE, CONF_PARENT, CONF_PHONES, DOMAIN, PANEL, PARENT
+from .device import action, displays, entities, esphome_entry, nearby
 from .picture import Picture, forget
 from .push import notify_service
 from .reach import watch
@@ -106,6 +106,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
     @callback
     def start_alarms(_hass: HomeAssistant) -> None:
         entry.runtime_data.close_alarms()
+        # Als Elternstation ist das eigene Mikrofon aus. Es gibt dann nichts zu melden, auch nicht, wenn sie aus ist.
+        parent = entry.data.get(CONF_PARENT, False)
         silent = [p for p in entry.options[CONF_PHONES] if notify_service(hass, p) is None]
         if silent:
             devices = [dr.async_get(hass).async_get(p) for p in silent]
@@ -135,14 +137,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
                 lambda: _name(hass, entry),
                 found,
                 phone,
-                entry.options[CONF_NOISE],
-                entry.options[CONF_FAULT],
+                entry.options[CONF_NOISE] and not parent,
+                entry.options[CONF_FAULT] and not parent,
                 entry.options.get(CONF_ACTIVE, True),
                 turn_off,
                 lambda: nearby(hass, device_id),
             )
             for phone in entry.options[CONF_PHONES]
         ]
+
+    @callback
+    def role_changed(_event: Event | None = None) -> None:
+        state = hass.states.get(found["role"])
+        if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            return
+        if (parent := state.state == PARENT) != entry.data.get(CONF_PARENT, False):
+            hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_PARENT: parent})
+            if hass.is_running:  # sonst beginnen sie gleich von selbst
+                start_alarms(hass)
+
+    if "role" in found:
+        role_changed()
+        entry.async_on_unload(async_track_state_change_event(hass, [found["role"]], role_changed))
 
     @callback
     def watch_stations(_hass: HomeAssistant) -> None:
@@ -168,7 +184,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
     @callback
     def added(event: Event) -> None:
         """Nach einem Firmware-Update kommen Entitäten dazu, die Alarme kennen sie erst nach dem Neuladen."""
-        if event.data["action"] == "create" and "batteries" not in found and "batteries" in entities(hass, device_id):
+        late = {"batteries", "role"} - found.keys()
+        if event.data["action"] == "create" and late & entities(hass, device_id).keys():
             hass.config_entries.async_schedule_reload(entry.entry_id)
 
     entry.async_on_unload(hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, added))
@@ -209,6 +226,12 @@ def _silent(hass: HomeAssistant, entry: BabyphoneEntry) -> int:
 @websocket_api.websocket_command({vol.Required("type"): "babyphone/list"})
 def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Alle Babyphones mit ihren Entitäten, für Mithör-Seite und Karte."""
+    known = displays(hass)
+    hosts = {
+        esphome.data.get("device_name"): _name(hass, entry)
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN)
+        if (esphome := esphome_entry(hass, entry.data[CONF_DEVICE]))
+    }
     connection.send_result(
         msg["id"],
         [
@@ -219,6 +242,11 @@ def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
                 "silent": _silent(hass, entry),
                 "picture": entry.runtime_data.picture.version,
                 "nearby": nearby(hass, entry.data[CONF_DEVICE]),
+                # Unter diesen Kennungen melden sich Displays, die Home Assistant kennt, mit ihrem Akku
+                "display": next((key for key, (device, _) in known.items() if device == entry.data[CONF_DEVICE]), None),
+                "parent": entry.data.get(CONF_PARENT, False),
+                "hosts": hosts,  # Namen nach Gerätename, den nennt die Elternstation
+                "displays": {key: name for key, (_, name) in known.items()},
                 "reports": {"noise": entry.options[CONF_NOISE], "fault": entry.options[CONF_FAULT]},
                 "entities": {
                     **entities(hass, entry.data[CONF_DEVICE]),

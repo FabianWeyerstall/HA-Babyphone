@@ -454,7 +454,7 @@ const LOOKS = {
   gone: { sky: "#3c4150", ink: "#fff", moon: "none", back: "#4a4f60", front: "#5b6172", button: C.butter, buttonInk: C.ink },
   lost: { sky: C.danger, ink: "#fff", moon: "none", back: C.dangerFar, front: C.dangerHill, button: "#fff", buttonInk: C.dangerHill },
 };
-const TITLES = { calm: "Alles ruhig", sound: "Geräusch erkannt", listening: "Du hörst mit", lost: "Keine Verbindung", mic: "Mikrofon ohne Ton", off: "Überwachung aus", gone: "Überwachung aus" };
+const TITLES = { calm: "Alles ruhig", sound: "Geräusch erkannt", listening: "Du hörst mit", lost: "Keine Verbindung", mic: "Mikrofon ohne Ton", off: "Überwachung aus", gone: "Überwachung aus", parent: "Elternstation" };
 const LEVELS = { "Jeder Laut": 50, "Quengeln und Weinen": 60, "Nur lautes Weinen": 70 };
 const OWN = "Eigener Wert"; // ergibt sich aus dem Regler
 const TRAIL = 131; // so viele Sekunden zeigt der vordere Berg
@@ -657,6 +657,7 @@ function batteries(text) {
     return Array.isArray(list) ? list.map(({ id, kind, pct, pw }) => {
       const percent = pct < 0 ? "" : `${Number(pct)} %`;
       return {
+        id,
         pct: Number(pct), charging: pw === "charging", missing: pw === "missing",
         bad: pw === "missing" || (pw === "battery" && pct >= 0 && pct <= BATTERY_LOW),
         name: id === "own" ? "Babyphone" : BATTERY_KINDS[kind] ?? "Elternstation",
@@ -708,6 +709,7 @@ const GROUND = `
       <p class="away" hidden><b>Nicht verbunden</b><span></span></p>
       <fieldset class="choices" data-role="sensitivity" aria-label="Empfindlichkeit"></fieldset>
       <label class="fine" data-role="threshold">Genau einstellen: ab <span class="value"></span><input type="range"></label>
+      <p class="note whose" hidden></p>
       <p class="note">Je kleiner der Wert, desto leisere Geräusche werden gemeldet.</p>
       <div class="buttons">
         <button class="pill" data-role="tune">An das Zimmer anpassen<small>misst kurz, wie laut die Ruhe ist</small></button>
@@ -1024,7 +1026,7 @@ class BabyphoneView extends HTMLElement {
     const old = this._hass;
     this._hass = hass;
     // Home Assistant meldet jede Änderung im ganzen Haus
-    const ids = Object.values(this._phone?.entities ?? {});
+    const ids = [...Object.values(this._phone?.entities ?? {}), ...this._others.map((view) => view._phone.entities.batteries)];
     if (old && old.connected === hass.connected && old.themes === hass.themes && ids.every((id) => old.states[id] === hass.states[id])) return;
     this._render();
   }
@@ -1033,6 +1035,13 @@ class BabyphoneView extends HTMLElement {
   set silent(count) {
     if (this._phone.silent === count) return;
     this._phone.silent = count;
+    this._update();
+  }
+
+  /** War zuletzt Elternstation, falls es gerade weg ist */
+  set wasParent(value) {
+    if (this._phone.parent === value) return;
+    this._phone.parent = value;
     this._update();
   }
 
@@ -1252,8 +1261,21 @@ class BabyphoneView extends HTMLElement {
     return player.entryId === this._phone.entry_id;
   }
 
+  /** Ein Gerät mit Display, das gerade selbst einem Babyphone zuhört. Sein Mikrofon ist dann aus. */
+  get parent() {
+    const role = this._state("role")?.state;
+    return role ? role === "Elternstation" : Boolean(this._phone.parent);
+  }
+
+  /** Name des Babyphones, dem es zuhört */
+  get _baby() {
+    const host = this._state("baby")?.state;
+    return host ? this._phone.hosts?.[host] ?? host : "";
+  }
+
   get mood() {
     if (this._hass.connected === false) return "lost";
+    if (this.parent) return "parent";
     if (!this._state("noise")) return this._off ? "gone" : "lost"; // ausgesteckt ist dann keine Störung
     if (this.loud) return "sound"; // auch beim Mithören, sonst fiele es nicht auf
     if (this._mine) return "listening";
@@ -1282,6 +1304,8 @@ class BabyphoneView extends HTMLElement {
     const live = player.status.startsWith("Verbinde") ? "Der Ton kommt gleich."
       : player.status === "Zum Hören tippen" ? "Der Browser spielt den Ton erst nach einem Tipp ab." : player.status;
     switch (mood) {
+      case "parent":
+        return !this.online ? "" : this._baby ? `${this._state("threshold") ? "Hört bei" : "Sucht gerade"} „${this._baby}“${this._state("threshold") ? " zu" : ""}` : "Noch mit keinem Babyphone gekoppelt";
       case "calm":
         return since(Math.max(Date.parse(noise.last_changed), last ? Date.parse(last.state) : 0));
       case "sound":
@@ -1312,6 +1336,7 @@ class BabyphoneView extends HTMLElement {
   }
 
   _hint(mood) {
+    if (mood === "parent") return `Das eigene Mikrofon ist dabei aus. Von hier kommen weder Ton noch Mitteilungen.${this._baby ? ` Geräusche meldet „${this._baby}“.` : ""}`;
     if (this._off) return `Home Assistant meldet sich nicht, wenn dein Kind weint.${this._micFault ? " Das Mikrofon liefert gerade keinen Ton." : ""}`;
     if (!this._phone.phones) return `Kein Handy ausgewählt.${this._full ? " Du bekommst keine Mitteilungen. Auswählen kannst du es unter Einstellungen > Geräte & Dienste > Babyphone." : ""}`;
     if (this._phone.silent) return this._phone.phones === 1 ? "Mitteilungen kommen auf dem Handy nicht an." : "Mitteilungen kommen nicht auf allen Handys an.";
@@ -1332,7 +1357,7 @@ class BabyphoneView extends HTMLElement {
     if (!this._phone) return;
     const mood = this.mood;
     const day = this._hass.themes?.darkMode === false;
-    const look = (this._look = LOOKS[mood === "calm" || mood === "off" ? (day ? "day" : "night") : mood === "mic" ? "lost" : mood]);
+    const look = (this._look = LOOKS[mood === "calm" || mood === "off" || mood === "parent" ? (day ? "day" : "night") : mood === "mic" ? "lost" : mood]);
     for (const [name, key] of [["sky", "sky"], ["ink", "ink"], ["front", "front"], ["button", "button"], ["button-ink", "buttonInk"]])
       this._page.style.setProperty(`--${name}`, look[key]);
     // Nur bei Änderung schreiben, sonst liest der Screenreader es jedes Mal vor
@@ -1358,9 +1383,10 @@ class BabyphoneView extends HTMLElement {
     const button = this.$(".listen");
     set(".listen", !this._mine ? "Mithören" : player.status === "Zum Hören tippen" ? player.status : "Mithören beenden");
     button.disabled = !this._mine && !this.online;
+    button.hidden = mood === "parent" && !this._mine;
     const notify = this.$(".notify");
     const on = this._state("notify")?.state === "on";
-    notify.hidden = !this._state("notify");
+    notify.hidden = !this._state("notify") || mood === "parent";
     if (notify.getAttribute("aria-checked") !== String(on)) notify.setAttribute("aria-checked", on);
     set(".notify small", this._notifyText(on));
     this.$(".volume").hidden = !this._mine;
@@ -1370,13 +1396,34 @@ class BabyphoneView extends HTMLElement {
     if (this._full) this._renderSettings(this._state("reported"));
   }
 
-  /** Auf der Karte ist nur Platz für das, was jemanden angeht */
+  /** Die anderen Babyphones der Seite */
+  get _others() {
+    return (this._views ?? []).filter((view) => view !== this);
+  }
+
+  /** Akkus, die dieses Babyphone kennt: der eigene und die seiner Elternstationen */
+  get _reported() {
+    return batteries((this.online && this._state("batteries")?.state) || "");
+  }
+
+  /**
+   * Eine Elternstation meldet ihren Akku dem Babyphone, an dem sie hängt. Hat sie hier eine eigene Seite, gehört er
+   * dorthin. Auf der Karte ist nur Platz für das, was jemanden angeht.
+   */
   _renderBatteries() {
-    const value = (this.online && this._state("batteries")?.state) || "";
+    const { display, displays = {} } = this._phone;
+    const elsewhere = new Set(this._others.map((view) => view._phone.display));
+    const mine = display ? this._others.flatMap((view) => view._reported).find((battery) => battery.id === display) : undefined;
+    const shown = [
+      ...(mine ? [{ ...mine, name: "Akku" }] : []),
+      ...this._reported
+        .filter((battery) => !elsewhere.has(battery.id) && !(mine && battery.id === "own"))
+        .map((battery) => ({ ...battery, name: displays[battery.id] ?? battery.name })),
+    ].filter((battery) => this._full || battery.bad);
+    const value = JSON.stringify(shown);
     if (value === this._batteries) return;
     this._batteries = value;
     const list = this.$(".batteries");
-    const shown = batteries(value).filter((battery) => this._full || battery.bad);
     list.replaceChildren(
       ...shown.map((battery) =>
         make("li", { className: battery.bad ? "bad" : "", innerHTML: batterySvg(battery) }, make("span", { textContent: `${battery.name}: ${battery.text}` })),
@@ -1389,7 +1436,7 @@ class BabyphoneView extends HTMLElement {
     if (!this._views || this._views.length < 2 || this.hidden) return;
     const moods = this._views.map((view) => view.mood);
     const online = this._views.map((view) => view.online);
-    const key = this._views.map((view, i) => [moods[i], online[i], view._mine, view._micFault, view._phone.name, view._wantedPicture, Boolean(view.pictureUrl)]).join();
+    const key = this._views.map((view, i) => [moods[i], online[i], view._mine, view._micFault, view.parent, view._phone.name, view._wantedPicture, Boolean(view.pictureUrl)]).join();
     const nav = this.$(".phones");
     nav.hidden = false;
     if (key === this._moods) return;
@@ -1406,7 +1453,7 @@ class BabyphoneView extends HTMLElement {
       const button = nav.children[i];
       const text = !online[i] ? "Nicht verbunden"
         : moods[i] === "sound" ? (view._mine ? "Geräusch, du hörst mit" : "Geräusch erkannt")
-        : moods[i] === "listening" ? "Du hörst mit" : view._micFault ? TITLES.mic : "Verbunden";
+        : moods[i] === "parent" ? TITLES.parent : moods[i] === "listening" ? "Du hörst mit" : view._micFault ? TITLES.mic : "Verbunden";
       show(button.querySelector("img"), view.pictureUrl);
       button.className = `${moods[i]} ${online[i] ? "online" : ""}`;
       button.onclick = () => this._choose(view);
@@ -1459,7 +1506,7 @@ class BabyphoneView extends HTMLElement {
     if (!look || !w || !h) return;
     const mood = this.mood;
     const small = !this._full;
-    const symbol = !this.online ? "wifi" : this._micFault ? "mic" : "";
+    const symbol = !this.online ? "wifi" : this._micFault && mood !== "parent" ? "mic" : "";
     const flat = Boolean(symbol);
     const clamp = (db) => Math.max(30, Math.min(90, db));
     // 30 dB liegen unten, je dB geht es ein Stück hinauf
@@ -1493,7 +1540,7 @@ class BabyphoneView extends HTMLElement {
     if (symbol && (!small || w >= 330)) art += crossed(symbol, mx, my, r * (small ? 0.65 : 1), look.sky).replaceAll("#fff", look.ink);
 
     const threshold = Number(this._state("threshold")?.state);
-    const scale = !flat && mood !== "listening" && !(small && this._mine);
+    const scale = !flat && mood !== "parent" && mood !== "listening" && !(small && this._mine);
     const label = this.$(".label");
     const db = this.$(".db");
     label.hidden = !scale || small || !threshold;
@@ -1673,6 +1720,13 @@ class BabyphoneView extends HTMLElement {
     };
     each("tune");
     each("test");
+    const parent = this.mood === "parent";
+    for (const role of ["tune", "test", "gate"]) this.$(`[data-role=${role}]`).hidden = parent;
+    // Der eigene Verlauf wäre leer und sähe nach einer ruhigen Nacht aus
+    for (const hidden of [".history-section", ".station-section", "[aria-label=Verlauf]"]) this.$(hidden)?.toggleAttribute("hidden", parent);
+    const whose = this.$(".whose");
+    whose.hidden = !parent;
+    whose.textContent = !parent ? "" : this._state("threshold") ? `Gilt für „${this._baby}“ und wird dort geändert.` : "Ändern geht nur, solange diese Elternstation mit ihrem Babyphone verbunden ist.";
     each("sensitivity", (row, value, _el, attributes) => {
       const options = (attributes.options ?? Object.keys(LEVELS)).filter((o) => o !== OWN);
       if (row.children.length !== options.length)
@@ -1950,7 +2004,7 @@ class BabyphoneStation extends HTMLElement {
     if (!connected) this.trouble.push({ id: "", kind: "ha", title: "Keine Verbindung zu Home Assistant", since: this._lostAt, wait: 60000 });
     for (const view of this.views) {
       const id = view.entryId;
-      const on = !view._off;
+      const on = !view._off && !view.parent;
       if (connected && on && view.online && view.loud) this._until.set(id, now + HOLD);
       if (on && view.online && this._until.get(id) > now) station.play(this.hass, id);
       else if (connected) station.quiet(id);
@@ -1999,7 +2053,7 @@ class BabyphoneStation extends HTMLElement {
     const now = Date.now();
     const tap = station.blocked;
     const calm = !this.trouble.length && !this.views.some((view) => this._until.get(view.entryId) > now);
-    const watched = this.views.filter((view) => !view._off);
+    const watched = this.views.filter((view) => !view._off && !view.parent);
     this.$(".tap").hidden = !tap;
     this.$(".big").hidden = calm;
     this.$(".idle").hidden = !calm || tap;
@@ -2023,7 +2077,7 @@ class BabyphoneStation extends HTMLElement {
       const id = view.entryId;
       const title = short(view._phone.name);
       const one = station.players.get(id);
-      if (this.trouble.some((x) => x.id === id)) continue;
+      if (view.parent || this.trouble.some((x) => x.id === id)) continue;
       if (view._off)
         rest.push({ id, kind: "off", title, text: "Überwachung aus, hier kommt kein Ton", button: view.online ? "Einschalten" : "", press: () => view._call("switch", "turn_on", { entity_id: view._phone.entities.notify }).catch(() => {}) });
       else if (this._until.get(id) > now) {
@@ -2093,7 +2147,8 @@ class Toasts {
     for (const view of views) {
       const id = view.entryId;
       const away = this._away.get(id);
-      if (!view.online) {
+      if (view.parent) this._away.delete(id); // schaltet man aus, ohne dass etwas fehlt
+      else if (!view.online) {
         if (!away) this._away.set(id, { since: view.awaySince ?? now, seen: now, told: !this._ready });
         else if (!away.told && now > (this._settle ?? 0) && now - away.seen > 3000) {
           away.told = true;
@@ -2200,8 +2255,8 @@ class BabyphoneBase extends HTMLElement {
     }
     const wanted = this._pick(phones);
     // Ob Mitteilungen ankommen, ändert sich im Betrieb. Dafür wird nichts umgebaut.
-    const key = JSON.stringify(wanted, (name, value) => (["silent", "nearby", "picture"].includes(name) ? undefined : value));
-    if (key === this._shown) wanted.forEach(({ silent, nearby, picture }, i) => Object.assign(this._views[i], { silent, nearby, picture }));
+    const key = JSON.stringify(wanted, (name, value) => (["silent", "nearby", "picture", "parent"].includes(name) ? undefined : value));
+    if (key === this._shown) wanted.forEach(({ silent, nearby, picture, parent }, i) => Object.assign(this._views[i], { silent, nearby, picture, wasParent: parent }));
     // Während jemand zuhört, nichts umbauen
     if (key === this._shown || (this._views.length && player.entryId)) return;
     this._shown = key;
