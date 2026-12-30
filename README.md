@@ -12,7 +12,7 @@ Ein Babyphone zum Selberbauen für Home Assistant. Ein kleines Board mit Mikrofo
 4. [In Home Assistant einrichten](#4-in-home-assistant-einrichten)
 5. [Testen](#5-testen)
 
-Danach: [So bedienst du es](#so-bedienst-du-es) · [Tablet als Elternstation](#tablet-als-elternstation) · [WLAN später ändern](#wlan-später-ändern) · [Gehäuse drucken](#gehäuse-drucken) · [Displays (Vorschau)](#displays-als-elternstation-vorschau) · [Wenn etwas nicht klappt](#wenn-etwas-nicht-klappt) · [iPhone-App](#iphone-app)
+Danach: [So bedienst du es](#so-bedienst-du-es) · [Bild einstellen](#bild-einstellen) · [Tablet als Elternstation](#tablet-als-elternstation) · [WLAN später ändern](#wlan-später-ändern) · [Gehäuse drucken](#gehäuse-drucken) · [Displays (Vorschau)](#displays-als-elternstation-vorschau) · [Wenn etwas nicht klappt](#wenn-etwas-nicht-klappt) · [iPhone-App](#iphone-app)
 
 > [!IMPORTANT]
 > Das Projekt ist noch im Test. Verlass dich nicht allein darauf. Was schon erprobt ist und was nicht, steht unter [Stand der Tests](#stand-der-tests).
@@ -26,7 +26,7 @@ Danach: [So bedienst du es](#so-bedienst-du-es) · [Tablet als Elternstation](#t
 - **Empfindlichkeit** in drei Stufen oder genau in Dezibel (dB)
 - **Verlauf** der letzten 24 Stunden mit Uhrzeit und Lautstärke, ohne Tonaufnahme
 - **Mehrere Babyphones** auf einer Seite
-- **Ein Bild je Babyphone**, zum Beispiel ein Foto deines Kindes oder eines von zehn Beispielbildern
+- **Ein Bild je Babyphone**, zum Beispiel ein Foto deines Kindes oder eines von [zehn Beispielbildern](#bild-einstellen)
 - **Tablet als Elternstation**, die den Ton von selbst abspielt
 - **Karte** für dein Dashboard und Entitäten für eigene Automationen
 
@@ -225,6 +225,8 @@ Fehlt ein Handy in der Liste, melde dich dort zuerst in der Home-Assistant-App a
 
 In der Seitenleiste steht jetzt **Babyphone**.
 
+**Gibt es später eine neue Version**, zeigt Home Assistant sie unter *Einstellungen* an. Installiere sie und starte Home Assistant danach neu.
+
 ## 5. Testen
 
 1. Öffne die Seite **Babyphone**. Dort muss **Verbunden** stehen.
@@ -258,14 +260,26 @@ Benutzt du Home Assistant im hellen Design, ist der ruhige Bildschirm hell statt
 - **Wann soll es sich melden?** *Jeder Laut* meldet ab 50 dB, *Quengeln und Weinen* ab 60 dB, *Nur lautes Weinen* ab 70 dB. Mit dem Regler geht es genauer. Die Werte sind ungefähr, das Babyphone ist kein Messgerät.
 - **Überwachung:** Ausgeschaltet kommen keine Alarme und keine Warnungen, auch wenn das Babyphone ausgesteckt ist. Schließt du es wieder an, kommt nur eine kurze Info.
 - **Rauschen ausblenden** schaltet den Ton beim Mithören stumm, solange es still ist.
-- **Bild:** Wähle ein Foto oder ein Beispielbild und schieb es zurecht. Du siehst es auf dieser Seite, auf der Karte und auf der Elternstation. Gespeichert wird es nur in deinem Home Assistant. Hintergrund auf dem runden Display wird es erst mit der Firmware für die Displays, die noch nicht veröffentlicht ist.
-- **Akku:** Hängt eine Elternstation mit Akku am Babyphone, steht ihr Akkustand auf der Seite. Bei 20 % und bei 10 % bekommen die ausgewählten Handys eine Mitteilung, solange die Überwachung an ist und Ausfälle gemeldet werden. Das braucht die Firmware für die Displays, die noch nicht veröffentlicht ist.
-
 **Karte fürs Dashboard:** Dashboard bearbeiten, *Karte hinzufügen*, **Babyphone** wählen. Bei mehreren Babyphones gibst du mit `name:` an, welches gemeint ist.
 
-<img src="bilder/ha-karte.png" alt="Zwei Babyphone-Karten auf einem Dashboard" width="700">
+<img src="bilder/ha-karte.png" alt="Zwei Babyphone-Karten mit Bild auf einem Dashboard" width="700">
 
-**Tasten am Babyphone**
+### Bild einstellen
+
+Mit einem Bild erkennst du jedes Babyphone auf einen Blick. Es steht oben auf der Seite, auf der Karte und auf der Elternstation.
+
+<img src="bilder/ha-bild.png" alt="Links die Auswahl mit Beispielbildern, rechts der Ausschnitt mit Fuchs" width="460">
+
+1. Öffne die Seite **Babyphone**, wähle oben das Babyphone aus und scrolle zu **Bild**.
+2. Tippe auf **Bild auswählen** und nimm ein eigenes Foto. Oder öffne **Beispielbilder** und such dir eines aus. Es gibt Bilder zu Kinderzimmer, Tieren und Wald.
+3. Schieb das Bild zurecht. Mit **Größe** holst du es näher heran.
+4. Tippe auf **Speichern**.
+
+Mit **Löschen** entfernst du das Bild wieder. Es bleibt in deinem Home Assistant und wird nicht ins Internet geladen.
+
+Die Schrift auf dem Ausschnitt zeigt, wie das Bild später auf dem [runden Display](#displays-als-elternstation-vorschau) aussieht. Auf der Seite und auf der Karte steht sie nicht darauf.
+
+### Tasten am Babyphone
 
 | Taste | Was sie macht |
 | --- | --- |
@@ -274,7 +288,7 @@ Benutzt du Home Assistant im hellen Design, ist der ruhige Bildschirm hell statt
 
 ## Tablet als Elternstation
 
-Ein Tablet mit offener Seite ersetzt das Elterngerät eines gekauften Babyphones. Solange es ruhig ist, bleibt es dunkel und still. Wird es laut, zeigt es groß den Namen und spielt den Ton ab. Weinen zwei Kinder, hörst du beide. Etwa 20 Sekunden nach dem letzten Geräusch ist es wieder still.
+Ein Tablet mit offener Seite ersetzt das Elterngerät eines gekauften Babyphones. Solange es ruhig ist, bleibt es dunkel und still. Wird es laut, zeigt es groß Name und Bild und spielt den Ton ab. Weinen zwei Kinder, hörst du beide. Etwa 20 Sekunden nach dem letzten Geräusch ist es wieder still.
 
 <img src="bilder/ha-tablet.png" alt="Elternstation auf dem Tablet: links ruhig mit Uhrzeit, rechts Geräusch im Kinderzimmer">
 
@@ -347,13 +361,33 @@ Leg das Board mit der USB-Buchse zur Öffnung ins Unterteil und das Mikrofon unt
 
 Ein kleines Gerät mit Display liegt bei dir und zeigt, ob alles ruhig ist. Es verbindet sich direkt mit dem Babyphone, über WLAN oder Bluetooth, auch ohne Handy und ohne Home Assistant.
 
-**Rundes AMOLED-Display** (Waveshare ESP32-S3-Touch-AMOLED-1.75C): mit Touch und Lautsprecher, zum Mithören. Es gibt eine Version mit Akku.
+**Rundes AMOLED-Display** (Waveshare ESP32-S3-Touch-AMOLED-1.75C): mit Touch und Lautsprecher, zum Mithören. Es gibt eine Version mit Akku. Das Bild deines Babyphones wird hier zum Hintergrund.
 
-<img src="bilder/display-rund.png" alt="Rundes Display: Alles ruhig, Geräusch 78 dB, Du hörst mit, Einstellungen">
+<img src="bilder/display-rund.png" alt="Rundes Display: Alles ruhig, Alles ruhig mit Fuchs als Hintergrund, Geräusch 78 dB, Du hörst mit">
 
-**LilyGO T-Display S3:** mit zwei Tasten, ohne Lautsprecher. Es zeigt Geräusche an, mithören kannst du damit nicht.
+**LilyGO T-Display S3:** mit zwei Tasten, ohne Lautsprecher. Es zeigt Geräusche an, mithören kannst du damit nicht. Mit einem kleinen Summer am Anschluss GPIO2 soll es auch piepen.
 
-<img src="bilder/display-t3.png" alt="T-Display S3: Auswahl Babyphone oder Elternstation, Alles ruhig, Geräusch 78 dB, Getrennt">
+<img src="bilder/display-t3.png" alt="T-Display S3: Auswahl Babyphone oder Elternstation, Alles ruhig, Geräusch 78 dB, als Babyphone mit verbundenem Gerät">
+
+Beide Displays lassen sich auch selbst als Babyphone beim Kind benutzen, nicht nur als Elternstation.
+
+**Das zeigen die kleinen Symbole:**
+
+| Symbol | Bedeutung |
+| --- | --- |
+| WLAN oder Bluetooth grün | Darüber läuft gerade die Verbindung |
+| WLAN oder Bluetooth grau | An, wird gerade aber nicht benutzt |
+| WLAN rot durchgestrichen | Kein WLAN |
+| Handy grün | Jemand ist mit diesem Babyphone verbunden. Eine Zahl daneben sagt, wie viele Geräte. |
+| Schild grün | Der WireGuard-Tunnel nach Hause steht, grau: noch nicht verbunden |
+| Akku | Ladestand. Grün mit Blitz: lädt. Rot durchgestrichen: Akku fehlt oder ist defekt. |
+
+**Was mit dieser Firmware dazukommt:**
+
+- **Akkustand in Home Assistant:** Er steht auf der Seite Babyphone. Bei 20 % und bei 10 % bekommen die ausgewählten Handys je eine Mitteilung, solange die Überwachung an ist und Ausfälle gemeldet werden.
+- **Von unterwegs:** Mit WireGuard erreicht das Babyphone dein Home Assistant auch aus einem fremden WLAN, zum Beispiel bei den Großeltern. Den Zugang trägst du auf der Seite Babyphone ein, an- und ausschalten geht auch am Display.
+
+Home Assistant ist dafür ab Version 0.9.0 der Integration vorbereitet. Solange die Firmware fehlt, siehst du auf der Seite nichts davon.
 
 **So soll das Koppeln über Bluetooth gehen:**
 
@@ -397,6 +431,7 @@ Kommst du nicht weiter, [schreib ein Issue](https://github.com/FabianWeyerstall/
 | ESP32-S3-DevKitC-1 N16R8 | Vorlage geprüft, noch auf keinem Gerät gelaufen |
 | Tablet als Elternstation | nur im Browser am Computer erprobt, noch nicht am Tablet |
 | Bild je Babyphone | nur in einer Testumgebung erprobt |
+| Akkustand und WireGuard in Home Assistant | in Arbeit, die Firmware dafür ist noch nicht veröffentlicht |
 | Displays | in Arbeit, noch nicht veröffentlicht |
 
 Die Bilder von Home Assistant und ESPHome stammen aus einer Testumgebung mit erfundenen Namen und Werten. Gehäuse und Displays sind am Computer erzeugt.
