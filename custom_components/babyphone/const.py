@@ -28,4 +28,5 @@ NAMES = {
     "wireguard": "WireGuard",
     "tunnel": "WireGuard-Tunnel",
     "picture": "Bild",
+    "batteries": "Akkus",
 }

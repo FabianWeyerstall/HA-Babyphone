@@ -164,6 +164,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
     entry.async_on_unload(
         async_track_entity_registry_updated_event(hass, list(found.values()), renamed)
     )
+
+    @callback
+    def added(event: Event) -> None:
+        """Nach einem Firmware-Update kommen Entitäten dazu, die Alarme kennen sie erst nach dem Neuladen."""
+        if event.data["action"] == "create" and "batteries" not in found and "batteries" in entities(hass, device_id):
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    entry.async_on_unload(hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, added))
     return True
 
 

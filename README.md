@@ -259,6 +259,7 @@ Benutzt du Home Assistant im hellen Design, ist der ruhige Bildschirm hell statt
 - **Überwachung:** Ausgeschaltet kommen keine Alarme und keine Warnungen, auch wenn das Babyphone ausgesteckt ist. Schließt du es wieder an, kommt nur eine kurze Info.
 - **Rauschen ausblenden** schaltet den Ton beim Mithören stumm, solange es still ist.
 - **Bild:** Wähle ein Foto oder ein Beispielbild und schieb es zurecht. Du siehst es auf dieser Seite, auf der Karte und auf der Elternstation. Gespeichert wird es nur in deinem Home Assistant. Hintergrund auf dem runden Display wird es erst mit der Firmware für die Displays, die noch nicht veröffentlicht ist.
+- **Akku:** Hängt eine Elternstation mit Akku am Babyphone, steht ihr Akkustand auf der Seite. Bei 20 % und bei 10 % bekommen die ausgewählten Handys eine Mitteilung, solange die Überwachung an ist und Ausfälle gemeldet werden. Das braucht die Firmware für die Displays, die noch nicht veröffentlicht ist.
 
 **Karte fürs Dashboard:** Dashboard bearbeiten, *Karte hinzufügen*, **Babyphone** wählen. Bei mehreren Babyphones gibst du mit `name:` an, welches gemeint ist.
 

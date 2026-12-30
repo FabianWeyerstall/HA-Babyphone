@@ -482,6 +482,11 @@ const STYLE = `
   .stat.online i { background: #fff; }
   .small .stat { margin: 0; padding: 4px 12px 4px 9px; font-size: 14px; }
   .stations { margin: 12px 0 0; font-size: 16px; font-weight: 700; }
+  .batteries { list-style: none; margin: 12px 0 0; padding: 0; font-size: 16px; }
+  .batteries li { display: flex; align-items: center; gap: 9px; min-height: 26px; }
+  .batteries svg { flex: none; width: 34px; height: 17px; }
+  .batteries .bad { font-weight: 700; }
+  .small .batteries { margin-top: 4px; font-size: 15px; font-weight: 700; }
   .hint { margin: 14px 0 0; font-weight: 700; max-width: 24em; }
   .small .head { padding: 0 20px; max-width: 72%; }
   .small .top { padding: 8px 20px 0; font-size: 16px; }
@@ -609,6 +614,35 @@ const SAMPLES = {
 };
 const sampleUrl = (name) => new URL(`bilder/${name}.jpg`, import.meta.url).pathname;
 
+const BATTERY_LOW = 20; // wie in der Firmware und in battery.py
+const BATTERY_KINDS = { quer: "Elternstation (T-Display)", rund: "Elternstation (rundes Display)" };
+
+/** Entität "Akkus": die Akkus der Displays an diesem Babyphone, "own" ist sein eigener */
+function batteries(text) {
+  try {
+    const list = JSON.parse(text);
+    return Array.isArray(list) ? list.map(({ id, kind, pct, pw }) => {
+      const percent = pct < 0 ? "" : `${Number(pct)} %`;
+      return {
+        pct: Number(pct), charging: pw === "charging", missing: pw === "missing",
+        bad: pw === "missing" || (pw === "battery" && pct >= 0 && pct <= BATTERY_LOW),
+        name: id === "own" ? "Babyphone" : BATTERY_KINDS[kind] ?? "Elternstation",
+        text: pw === "missing" ? "Akku fehlt oder ist defekt" : pw === "charging" ? (percent ? `lädt, ${percent}` : "lädt") : percent || "Akkustand unbekannt",
+      };
+    }) : [];
+  } catch {
+    return [];
+  }
+}
+
+function batterySvg({ pct, charging, missing }) {
+  const bolt = '<path d="M17 2l-6 8h5l-2 6 7-8h-5z" fill="currentColor" stroke="var(--sky)" stroke-width="1.5" paint-order="stroke"/>';
+  return `<svg viewBox="0 0 34 18" aria-hidden="true"><rect x="1" y="2" width="28" height="14" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M31.5 7v4" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>${
+    missing ? '<path d="M3 17L27 1" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>'
+      : `<rect x="4" y="5" width="${(22 * Math.max(charging ? 0 : 6, Math.min(100, pct))) / 100}" height="8" rx="1.5" fill="currentColor"${charging ? ' opacity=".5"' : ""}/>${charging ? bolt : ""}`
+  }</svg>`;
+}
+
 const SCENE = `
   <div class="scene">
     <svg class="art" aria-hidden="true"></svg>
@@ -617,6 +651,7 @@ const SCENE = `
     <div class="head">
       <div role="status"><h1 class="title"></h1></div><div class="stat"><i></i><span></span></div><p class="sub"></p><p class="hint" hidden></p>
       <p class="stations" hidden></p>
+      <ul class="batteries" aria-label="Akkus" hidden></ul>
     </div>
     <div class="label" hidden></div><div class="db" hidden></div>
     <div class="controls">
@@ -1284,6 +1319,8 @@ class BabyphoneView extends HTMLElement {
     set(".stations", elsewhere);
     this.$(".stations").hidden = !elsewhere;
 
+    this._renderBatteries();
+
     const button = this.$(".listen");
     set(".listen", !this._mine ? "Mithören" : player.status === "Zum Hören tippen" ? player.status : "Mithören beenden");
     button.disabled = !this._mine && !this.online;
@@ -1297,6 +1334,21 @@ class BabyphoneView extends HTMLElement {
     this._renderPhones();
     this._paint();
     if (this._full) this._renderSettings(this._state("reported"));
+  }
+
+  /** Auf der Karte ist nur Platz für das, was jemanden angeht */
+  _renderBatteries() {
+    const value = (this.online && this._state("batteries")?.state) || "";
+    if (value === this._batteries) return;
+    this._batteries = value;
+    const list = this.$(".batteries");
+    const shown = batteries(value).filter((battery) => this._full || battery.bad);
+    list.replaceChildren(
+      ...shown.map((battery) =>
+        make("li", { className: battery.bad ? "bad" : "", innerHTML: batterySvg(battery) }, make("span", { textContent: `${battery.name}: ${battery.text}` })),
+      ),
+    );
+    list.hidden = !shown.length;
   }
 
   _renderPhones() {

@@ -11,6 +11,7 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event
 
+from .battery import Batteries, parse
 from .const import DOMAIN, PANEL
 from .faults import NO_WIFI, TEXTS, Faults
 from .push import RETRY, send
@@ -28,6 +29,8 @@ UPTIME = 70  # das Babyphone nennt seine Laufzeit nur jede Minute
 
 # Löscht gerade eine alte Störung vom Handy. Die neue muss warten, sonst verschwindet sie gleich mit.
 _clearing: dict[str, asyncio.Task] = {}
+# Wovor bei welchem Akku schon gewarnt wurde, je Babyphone und Handy. Überlebt das Neuladen der Integration.
+_batteries: dict[str, dict[str, int]] = {}
 
 
 class Alarm:
@@ -67,11 +70,16 @@ class Alarm:
         ]
         if "uptime" in entities:
             self._stop.append(async_track_state_change_event(hass, [entities["uptime"]], self._on_uptime))
+        if "batteries" in entities:
+            self._stop.append(async_track_state_change_event(hass, [entities["batteries"]], self._on_battery))
         watches = (
             (active and noise, self._watch_noise),
             (active and fault, self._watch_fault),
             (not active and fault, self._watch_connected),
+            (active and fault and "batteries" in entities, self._watch_battery),
         )
+        if not (active and fault):
+            self._forget_batteries()
         for wanted, run in watches:
             if wanted:
                 self._stop.append(hass.async_create_background_task(run(), "babyphone alarm").cancel)
@@ -112,6 +120,10 @@ class Alarm:
         if self._uptime is None or uptime != self._uptime[0]:
             self._uptime = (uptime, time.monotonic())
             self._wake()
+
+    @callback
+    def _on_battery(self, _event: Event) -> None:
+        self._wake()
 
     @callback
     def _on_action(self, event: Event) -> None:
@@ -209,6 +221,38 @@ class Alarm:
                         await changed.wait()
                 except TimeoutError:
                     pass
+
+    @callback
+    def _forget_batteries(self) -> None:
+        """Ohne Überwachung bleibt keine Akkuwarnung auf dem Handy stehen, und beim nächsten Mal zählt sie neu."""
+        for key, stage in _batteries.pop(self._button("BATTERY"), {}).items():
+            if stage:
+                self._hass.async_create_background_task(self._clear_battery(key), "babyphone clear")
+
+    async def _clear_battery(self, key: str) -> bool:
+        kind = f"BATTERY_{key}".upper()
+        self._latest[kind] = object()  # eine Warnung, die noch unterwegs ist, ist überholt
+        return await send(self._hass, self._phone, None, "clear_notification", {"tag": self._button(kind)}) is None
+
+    async def _watch_battery(self) -> None:
+        """Bei 20 % und bei 10 % je eine Mitteilung. Am Ladegerät verschwindet sie wieder."""
+        batteries = Batteries(_batteries.setdefault(self._button("BATTERY"), {}))
+        while True:
+            changed = self._changed
+            state = self._hass.states.get(self._entities["batteries"])
+            due = batteries.due(parse(state.state if state else ""))
+            if due is None:
+                await changed.wait()
+                continue
+            battery, stage, done = due
+            if stage:
+                sent = await self._notify(f"BATTERY_{battery.key}".upper(), *battery.message(stage, self._name()), info=True)
+            else:
+                sent = await self._clear_battery(battery.key)
+            if sent:
+                done()
+            else:
+                await asyncio.sleep(RETRY)  # danach zählt der neueste Stand
 
     async def _restarted(self, since: float) -> bool:
         """Hatte es zwischendurch keinen Strom? Nach einem WLAN-Ausfall läuft es länger, als es weg war."""
