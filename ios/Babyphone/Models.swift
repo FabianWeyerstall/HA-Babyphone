@@ -28,9 +28,62 @@ struct EventLine: Decodable {
     let gate: Bool?
     let listeners: Int?
     let mic: String?
+    /// Prüfsumme des Bildes, leer ohne Bild. Fehlt bei Firmware ohne Bilder.
+    let pic: String?
     let ble: Bool?
     /// Wie es um das WLAN des Babyphones steht. Fehlt bei Firmware vor 4.5.0.
     let wifi: String?
+    // battery
+    let list: [DeviceBattery]?
+}
+
+/// Akku einer Elternstation, die an diesem Babyphone hängt, oder des Babyphones selbst. Das Babyphone schickt immer alle.
+struct DeviceBattery: Decodable, Equatable, Identifiable {
+    /// "own": das Babyphone selbst
+    let id: String
+    /// "rund" oder "quer"
+    let kind: String
+    /// Prozent. -1: lässt sich gerade nicht messen, beim T-Display am Ladegerät
+    let pct: Int
+    /// "battery", "charging" oder "missing"
+    let pw: String
+
+    static let low = 20, empty = 10
+
+    var isCharging: Bool { pw == "charging" }
+    var isMissing: Bool { pw == "missing" }
+    var isLow: Bool { pw == "battery" && (0...Self.low).contains(pct) }
+
+    var title: String {
+        id == "own" ? "Babyphone" : kind == "quer" ? "Elternstation (T-Display)" : "Elternstation (rundes Display)"
+    }
+
+    var text: String {
+        if isMissing { return "Akku fehlt oder ist defekt" }
+        let percent = pct < 0 ? "" : "\(pct) %"
+        if isCharging { return percent.isEmpty ? "Akku lädt" : "Akku lädt, \(percent)" }
+        return percent.isEmpty ? "Akkustand unbekannt" : "Akku \(percent)"
+    }
+
+    var symbol: String {
+        if isMissing { return "exclamationmark.triangle.fill" }
+        if isCharging { return "battery.100percent.bolt" }
+        switch pct {
+        case ..<13: return "battery.0percent"
+        case ..<38: return "battery.25percent"
+        case ..<63: return "battery.50percent"
+        case ..<88: return "battery.75percent"
+        default: return "battery.100percent"
+        }
+    }
+
+    /// Wovor zuletzt gewarnt wurde: 0 nichts, 1 fast leer (20 %), 2 ans Ladegerät (10 %).
+    /// Erst am Ladegerät oder deutlich über der Grenze gilt es als erledigt, sonst käme die Warnung bei schwankender Messung doppelt.
+    func stage(after old: Int) -> Int {
+        if isCharging || pct >= Self.low + 5 { return 0 }
+        guard pw == "battery", pct >= 0 else { return old }
+        return max(old, pct <= Self.empty ? 2 : pct <= Self.low ? 1 : 0)
+    }
 }
 
 /// Das Feld `wifi` aus der Pegelzeile
@@ -57,8 +110,10 @@ enum WifiState: String {
 struct WifiList: Decodable {
     let current: String
     let networks: [String]
-    /// Was das Babyphone beim letzten Verbinden um sich herum gesehen hat. Fehlt bei Firmware vor 4.3.0.
+    /// Was das Babyphone zuletzt um sich herum gesehen hat. Fehlt bei Firmware vor 4.3.0.
     let found: [String]?
+    /// Steigt nach jeder fertigen Suche. Fehlt bei Firmware, die nicht auf Wunsch suchen kann.
+    let scan: Int?
 }
 
 struct HistoryEntry: Codable, Identifiable {

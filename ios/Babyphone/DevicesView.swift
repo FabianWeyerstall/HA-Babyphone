@@ -17,6 +17,7 @@ struct DevicesView: View {
     @Environment(Monitor.self) private var monitor
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
+    let addDevice: () -> Void
 
     var body: some View {
         ScrollView {
@@ -31,6 +32,9 @@ struct DevicesView: View {
                         ForEach(monitor.allWatches, id: \.name) { row($0, $0.status(at: context.date)) }
                     }
                 }
+                Button(action: addDevice) { Label("Babyphone hinzufügen", systemImage: "plus") }
+                    .buttonStyle(BigButtonStyle(fill: .hill, ink: .white))
+                    .padding(.top, 6)
             }
             .padding(24)
         }
@@ -51,7 +55,14 @@ struct DevicesView: View {
                 dismiss()
             } label: {
                 HStack(spacing: 14) {
-                    Circle().fill(status.color).frame(width: 14, height: 14)
+                    if let image = watch.portrait {
+                        Portrait(image: image, size: 48)
+                            .overlay(alignment: .bottomTrailing) {
+                                Circle().fill(status.color).stroke(.white, lineWidth: 2).frame(width: 16, height: 16)
+                            }
+                    } else {
+                        Circle().fill(status.color).frame(width: 14, height: 14)
+                    }
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 8) {
                             Text(watch.title).font(.app(20, bold: true))

@@ -140,6 +140,10 @@ final class Monitor {
     var night: NightLog? { watch?.night }
     var problem: String? { watch?.problem }
     var viaBluetooth: Bool { watch?.viaBluetooth ?? false }
+    /// Bild und WireGuard gehen nur über WLAN
+    var needsWifi: Bool { link != .connected || viaBluetooth }
+    var portrait: UIImage? { watch?.portrait }
+    var batteries: [DeviceBattery] { watch?.batteries ?? [] }
     var wifiHint: String? { watch?.wifiHint }
     var wifiIsOutage: Bool { watch?.wifiIsOutage ?? false }
     var trail: [Double] { watch?.trail ?? [] }
@@ -163,7 +167,15 @@ final class Monitor {
     }
     func wifiList() async throws -> WifiList { try await current().wifiList() }
     func addWifi(_ ssid: String, password: String) async throws { try await current().addWifi(ssid, password: password) }
+    func scanWifi() async throws { try await current().scanWifi() }
     func removeWifi(_ ssid: String) async throws { try await current().removeWifi(ssid) }
+    func tunnelStatus() async throws -> TunnelStatus { try await current().tunnelStatus() }
+    func setTunnel(config: String) async throws { try await current().setTunnel(config: config) }
+    func setTunnel(_ on: Bool) async throws { try await current().setTunnel(on) }
+    func removeTunnel() async throws { try await current().removeTunnel() }
+    func picture() async throws -> Data { try await current().picture() }
+    func setPicture(_ jpeg: Data) async throws { try await current().setPicture(jpeg) }
+    func removePicture() async throws { try await current().removePicture() }
 
     /// Zeigt ein anderes Babyphone. Welche überwacht werden, ändert sich dadurch nicht.
     func select(_ name: String) {

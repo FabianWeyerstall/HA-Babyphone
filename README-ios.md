@@ -6,11 +6,11 @@ Mit dieser App wird dein iPhone zum Empfänger für das selbst gebaute Babyphone
 
 | Hauptseite | Mehrere Babyphones | Koppeln |
 | --- | --- | --- |
-| <img src="bilder-ios/hauptseite.png" alt="Hauptseite: Alles ruhig" width="240"> | <img src="bilder-ios/auswahl.png" alt="Liste Deine Babyphones mit Zustand und Schalter" width="240"> | <img src="bilder-ios/koppeln-ok.png" alt="Hinweis: Drück am Babyphone auf OK" width="240"> |
+| <img src="bilder-ios/hauptseite.png" alt="Hauptseite mit Bild: Alles ruhig, Akku der Elternstation 80 Prozent" width="240"> | <img src="bilder-ios/auswahl.png" alt="Liste Deine Babyphones mit Bild, Zustand und dem Knopf Babyphone hinzufügen" width="240"> | <img src="bilder-ios/koppeln-ok.png" alt="Hinweis: Drück am Babyphone auf OK" width="240"> |
 
 > **Wichtig:** Das ist ein Bastelprojekt und kein geprüftes Babyphone. Probiere alles gründlich aus, bevor du dich darauf verlässt, und lass am Anfang ein gekauftes Babyphone mitlaufen.
 
-**Inhalt:** [Was du brauchst](#was-du-brauchst) · [App installieren](#app-installieren) · [Babyphone koppeln](#babyphone-koppeln) · [So benutzt du die App](#so-benutzt-du-die-app) · [Alle 7 Tage erneuern](#alle-7-tage-erneuern) · [Wenn etwas nicht klappt](#wenn-etwas-nicht-klappt)
+**Inhalt:** [Was du brauchst](#was-du-brauchst) · [App installieren](#app-installieren) · [Babyphone koppeln](#babyphone-koppeln) · [So benutzt du die App](#so-benutzt-du-die-app) · [Bild](#bild-einstellen) · [Weiteres WLAN](#weiteres-wlan-eintragen) · [WireGuard](#von-unterwegs-mit-wireguard) · [Alle 7 Tage erneuern](#alle-7-tage-erneuern) · [Wenn etwas nicht klappt](#wenn-etwas-nicht-klappt)
 
 ## Was du brauchst
 
@@ -20,7 +20,7 @@ Mit dieser App wird dein iPhone zum Empfänger für das selbst gebaute Babyphone
 - ein USB-Kabel für das iPhone
 - ein Babyphone mit der **Firmware für die App**
 
-> **Noch nicht nutzbar:** Die App braucht eine Firmware mit App-Anbindung (ab Version 4.6.0). Die ist in diesem Projekt **noch nicht veröffentlicht**. Die Firmware aus der [Hauptanleitung](README.md) ist nur für Home Assistant und lässt sich mit der App nicht koppeln. Du kannst die App schon bauen, aber noch nicht damit überwachen.
+> **Noch nicht nutzbar:** Die App braucht eine Firmware mit App-Anbindung (ab Version 4.6.0, für Bild, Akku, WLAN-Suche und WireGuard ab 4.7.0). Die ist in diesem Projekt **noch nicht veröffentlicht**. Die Firmware aus der [Hauptanleitung](README.md) ist nur für Home Assistant und lässt sich mit der App nicht koppeln. Du kannst die App schon bauen, aber noch nicht damit überwachen.
 
 Die App gibt es nicht im App Store. Du baust sie mit Xcode selbst, das dauert beim ersten Mal etwa eine halbe Stunde.
 
@@ -61,37 +61,67 @@ Beim Koppeln lernen sich iPhone und Babyphone über Bluetooth kennen. Danach ist
 
 1. **Einstecken:** Steck das Babyphone ein und leg das iPhone daneben. Zum Koppeln hast du danach 10 Minuten Zeit.
 2. **App öffnen** und auf **Es steckt** tippen. Erlaube Bluetooth, das lokale Netzwerk und Mitteilungen, wenn das iPhone danach fragt. Ohne diese Erlaubnis funktioniert es nicht.
-3. **Verbinden:** Die App zeigt „Babyphone gefunden“. Tippe auf **Verbinden**.
+3. **Verbinden:** Die App zeigt „Babyphone gefunden“ und dazu die Kennung. So weißt du bei mehreren, welches es ist. Tippe auf **Verbinden**.
 4. **Taste drücken:** Steht dort „Drück am Babyphone auf OK“, drück einmal kurz auf die Taste **OK** am Gehäuse. Ohne Gehäuse ist das die Taste **BOOT** auf der Platine. Danach geht es von selbst weiter.
-5. **WLAN wählen:** Nimm das WLAN, in dem auch dein iPhone ist, und gib das Passwort ein. Das Babyphone kann nur WLAN mit 2,4 GHz.
+5. **WLAN wählen:** Nimm das WLAN, in dem auch dein iPhone ist, und gib das Passwort ein. Du kannst es auch aus der App **Passwörter** kopieren und mit **Einsetzen** einfügen. Das Babyphone kann nur WLAN mit 2,4 GHz.
 6. **Namen geben**, zum Beispiel „Kinderzimmer“.
 7. **Probealarm:** Klatsch ein paar Mal. Die App zeigt dir, ob alles ankommt.
 
-| Gefunden | OK drücken | WLAN wählen |
-| --- | --- | --- |
-| <img src="bilder-ios/koppeln-gefunden.png" alt="Babyphone gefunden, Schaltfläche Verbinden" width="240"> | <img src="bilder-ios/koppeln-ok.png" alt="Drück am Babyphone auf OK" width="240"> | <img src="bilder-ios/koppeln-wlan.png" alt="Liste der gefundenen WLANs" width="240"> |
+| Gefunden | OK drücken | WLAN wählen | Passwort |
+| --- | --- | --- | --- |
+| <img src="bilder-ios/koppeln-gefunden.png" alt="Babyphone gefunden mit Kennung, Schaltfläche Verbinden" width="200"> | <img src="bilder-ios/koppeln-ok.png" alt="Drück am Babyphone auf OK" width="200"> | <img src="bilder-ios/koppeln-wlan.png" alt="Liste der gefundenen WLANs" width="200"> | <img src="bilder-ios/koppeln-passwort.png" alt="Passwort eintippen oder aus der App Passwörter einsetzen" width="200"> |
 
 **Zweites iPhone:** Installiere die App auch dort und wiederhole die Schritte. Steckt das Babyphone schon länger, zieh es kurz ab und steck es wieder ein.
 
-**Zweites Babyphone oder anderes WLAN**, zum Beispiel bei den Großeltern: in der App **Einstellungen** öffnen und **WLAN einrichten oder Babyphone hinzufügen** wählen. Das Babyphone merkt sich mehrere WLANs.
+**Zweites Babyphone:** Tippe auf der Hauptseite oben auf den Namen und dann auf **Babyphone hinzufügen**.
 
 ## So benutzt du die App
 
 - **Alles ruhig** heißt: Verbunden, und es ist leise. Bei einem Geräusch wird die Seite orange.
 - **Mithören** spielt den Ton aus dem Zimmer ab.
 - **Mehrere Babyphones:** Tippe oben auf den Namen. Dort siehst du bei jedem, ob es verbunden ist, und schaltest die Überwachung ein oder aus. Mithören geht immer nur bei einem.
+- **Akku:** Hat das Babyphone oder eine verbundene Elternstation einen Akku, siehst du den Stand auf der Hauptseite. Bei 20 % und bei 10 % kommt eine Mitteilung.
 - **Wann soll es sich melden?** stellst du in den Einstellungen ein, vom leisen Laut bis zum lauten Weinen.
 - **Überwachung beenden:** mit dem Ein/Aus-Zeichen unten rechts. Danach kommen keine Mitteilungen mehr.
 
-| Einstellungen | Abgedunkelt für die Nacht |
-| --- | --- |
-| <img src="bilder-ios/einstellungen.png" alt="Einstellungen: Name, Meldungen, Mithören" width="240"> | <img src="bilder-ios/abgedunkelt.png" alt="Abgedunkelter Bildschirm mit Uhrzeit und Alles ruhig" width="240"> |
+### Bild einstellen
+
+1. Öffne die **Einstellungen** und tippe auf **Bild**.
+2. Wähle ein eigenes Foto oder eines der zehn Beispielbilder.
+3. Schieb es zurecht und tippe auf **Speichern**.
+
+<img src="bilder-ios/bild-zuschneiden.png" alt="Ausschnitt wählen, Fuchs als Beispielbild" width="240">
+
+Das Bild steht dann neben dem Namen, in Home Assistant und als Hintergrund auf dem runden Display. Gespeichert wird es nur im Babyphone, auf den gekoppelten iPhones und in deinem Home Assistant. Zum Ändern muss das iPhone über WLAN verbunden sein.
+
+### Weiteres WLAN eintragen
+
+Das Babyphone merkt sich bis zu 6 WLANs und nimmt von selbst das richtige. Öffne **Einstellungen > Gespeicherte WLANs**. Dort gibt es zwei Wege:
+
+- **WLANs scannen** zeigt, was das Babyphone an seinem Platz empfängt. Such deines aus und gib das Passwort ein.
+- **Namen selbst eingeben** ist für einen anderen Ort, zum Beispiel vor der Fahrt zu den Großeltern. Achte auf die genaue Schreibweise.
+
+Ist das Babyphone schon dort und findet kein WLAN, nimm **Einstellungen > WLAN neu einrichten**. Das geht über Bluetooth.
+
+### Von unterwegs mit WireGuard
+
+Mit WireGuard erreicht das Babyphone dein Home Assistant auch aus einem fremden WLAN. Was das ist und was du dafür brauchst, steht in der [Hauptanleitung](README.md#von-unterwegs-mit-wireguard-vorschau).
+
+1. Lege in deinem WireGuard-Server einen neuen Client nur für das Babyphone an.
+2. Öffne in der App **Einstellungen > Von unterwegs (WireGuard)** und tippe auf **QR-Code scannen**. Du kannst den Code auch aus deinen Fotos nehmen oder den Text einfügen.
+3. Warte 10 bis 30 Sekunden. Die App zeigt dir bei jedem Schritt, was gerade passiert.
+
+<img src="bilder-ios/von-unterwegs.png" alt="Von unterwegs: Schritte mit Fortschritt, Schalter WireGuard, Tunnel" width="240">
+
+Danach schaltest du WireGuard auf derselben Seite ein und aus.
 
 ### Für die Nacht
 
 **Am sichersten:** Leg das iPhone ans Ladekabel, lass die App offen, schalte **Display anlassen** ein und tippe auf **Abdunkeln**. So läuft alles über das WLAN.
 
 **Mit gesperrtem iPhone** erlaubt iOS der App keine WLAN-Verbindung. Dann meldet sich das Babyphone nur über Bluetooth, also nur in der Nähe. Durch Wände sind das oft nur wenige Meter. Reicht es nicht, kommt die Mitteilung „Überwachung pausiert“ oder „Keine Verbindung“.
+
+<img src="bilder-ios/abgedunkelt.png" alt="Abgedunkelter Bildschirm mit Uhrzeit und Alles ruhig" width="240">
 
 - Wisch die App nicht nach oben weg, sonst endet die Überwachung.
 - Ist das iPhone stumm oder läuft ein Fokus wie „Nicht stören“, hörst du auch die Mitteilungen nicht.
@@ -168,6 +198,10 @@ Gut zu wissen:
 | „Die Software auf dem Babyphone ist zu alt“ | Spiel zuerst die neue Firmware auf das Babyphone. |
 | Die App startet nicht mehr | Die 7 Tage sind um, siehe [Alle 7 Tage erneuern](#alle-7-tage-erneuern). |
 | Xcode meldet „No account“ oder „requires a development team“ | Team bei **Babyphone** und bei **BabyphoneWidget** wählen, siehe Schritt 3. |
+
+## Stand der Tests
+
+Diese Anleitung gehört zu App 4.4.2. Sie ist im Simulator geprüft, auf einem echten iPhone lief diese Fassung noch nicht. Die Suche nach WLANs ist am echten Babyphone noch nicht erprobt. Die Bilder zeigen erfundene Namen.
 
 ## Für Neugierige
 

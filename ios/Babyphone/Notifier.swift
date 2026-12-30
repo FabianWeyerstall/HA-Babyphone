@@ -120,8 +120,9 @@ final class DeviceNotifier {
         static let wifi = "wifi"
         static let wifiBack = "wifi-back"
         static let missed = "missed"
+        static let battery = ["battery-own", "battery-rund", "battery-quer"]
         /// Alles, was nur bei laufender Überwachung kommen darf
-        static let monitoring = allOffline + [stalled, online, unstable, paused, microphone, wifi, wifiBack, missed]
+        static let monitoring = allOffline + [stalled, online, unstable, paused, microphone, wifi, wifiBack, missed] + battery
     }
 
     let name: String
@@ -272,6 +273,20 @@ final class DeviceNotifier {
         add(UNNotificationRequest(
             identifier: ID.wifiBack,
             content: content("Wieder im WLAN: \(title)", "Die Überwachung läuft weiter."),
+            trigger: nil))
+    }
+
+    /// `stage`: 1 fast leer, 2 ans Ladegerät. 0 nimmt die Warnung wieder weg.
+    func battery(_ battery: DeviceBattery, title: String, stage: Int) {
+        let id = battery.id == "own" ? "battery-own" : "battery-\(battery.kind)"
+        guard stage > 0 else { return remove([id]) }
+        // Kurz, sonst schneidet iOS den Titel ab
+        let device = battery.id == "own" ? title : battery.kind == "quer" ? "T-Display" : "rundes Display"
+        add(UNNotificationRequest(
+            identifier: id,
+            content: stage == 1
+                ? content("Akku fast leer: \(device)", "Noch \(battery.pct) %. Denk bald ans Ladegerät.")
+                : content("Jetzt laden: \(device)", "Nur noch \(battery.pct) %. Häng das Gerät ans Ladegerät, sonst geht es bald aus."),
             trigger: nil))
     }
 

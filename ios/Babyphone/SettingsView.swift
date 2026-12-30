@@ -25,8 +25,9 @@ struct SettingsView: View {
                         .onSubmit(saveTitle)
                         .onChange(of: titleFocused) { _, focused in if !focused { saveTitle() } }
                         .accessibilityLabel("Name des Babyphones")
+                    NavigationLink("Bild") { PictureView() }
                 } header: {
-                    head("Name")
+                    head("Name und Bild")
                 }
 
                 Section {
@@ -49,7 +50,6 @@ struct SettingsView: View {
                             get: { bluetooth },
                             set: { on in Task { await monitor.setBluetooth(on) } }
                         ))
-                        .disabled(monitor.link != .connected || monitor.viaBluetooth)
                     } footer: {
                         foot(monitor.viaBluetooth
                             ? "Das iPhone ist gerade über Bluetooth verbunden. Umschalten kannst du, sobald iPhone und Babyphone im selben WLAN sind."
@@ -77,15 +77,23 @@ struct SettingsView: View {
                     if monitor.link == .connected, !monitor.viaBluetooth {
                         NavigationLink("Gespeicherte WLANs") { WifiListView() }
                     }
+                    // Bleibt stehen, sonst ginge die Seite zu, wenn das Babyphone nach dem Speichern neu startet
+                    NavigationLink("Von unterwegs (WireGuard)") { WireGuardView() }
                     if monitor.device?.bluetooth == true {
                         NavigationLink("Bluetooth-Reichweite testen") { RangeView() }
                             .disabled(monitor.link == .off)
                     }
-                    Button("WLAN einrichten oder Babyphone hinzufügen", action: openSetup)
+                    Button("WLAN neu einrichten", action: openSetup)
                 } header: {
                     head("Verbindung")
                 } footer: {
                     foot("Das Babyphone merkt sich bis zu 6 WLANs und nimmt von selbst das richtige.")
+                }
+
+                Section {
+                    Button("Babyphone hinzufügen", systemImage: "plus", action: openSetup)
+                } header: {
+                    head("Weiteres Babyphone")
                 }
 
                 Section {
@@ -214,8 +222,13 @@ struct WifiListView: View {
     @State private var ssid = ""
     @State private var password = ""
     @FocusState private var passwordFocused: Bool
+    @FocusState private var nameFocused: Bool
+    /// Name von Hand statt aus der Liste, für ein WLAN an einem anderen Ort
+    @State private var manual = false
+    @State private var scanning = false
+    @State private var scanned = false
 
-    /// Beim letzten Verbinden gesehen, aber noch nicht gespeichert. Jeder Name nur einmal, auch wenn mehrere Router gleich heißen.
+    /// Zuletzt gesehen, aber noch nicht gespeichert. Jeder Name nur einmal, auch wenn mehrere Router gleich heißen.
     private var nearby: [String] {
         var seen = Set(list?.networks ?? [])
         // Mit Ersatzzeichen käme beim Babyphone ein falscher Name an
@@ -224,11 +237,10 @@ struct WifiListView: View {
 
     var body: some View {
         ScrollViewReader { page in
-            form.onChange(of: passwordFocused) { _, focused in
-                guard focused else { return }
-                // Erst wenn die Tastatur steht, sonst verdeckt sie „Einsetzen“ und „Hinzufügen“
+            // Erst wenn die Tastatur steht, sonst verdeckt sie „Einsetzen“ und „Hinzufügen“. Eine feste Wartezeit reicht nicht immer.
+            form.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
                 Task {
-                    try? await Task.sleep(for: .milliseconds(450))
+                    try? await Task.sleep(for: .milliseconds(100))
                     withAnimation { page.scrollTo("add", anchor: .bottom) }
                 }
             }
@@ -266,60 +278,122 @@ struct WifiListView: View {
                     ProgressView()
                 }
             }
-            if !nearby.isEmpty {
-                Section {
-                    ForEach(nearby, id: \.self) { name in
-                        Button {
-                            ssid = name
-                            password = ""
-                            passwordFocused = true
-                        } label: {
-                            HStack {
-                                Text(name)
-                                Spacer()
-                                if name == ssid { Image(systemName: "checkmark").fontWeight(.bold) }
-                            }
-                            .contentShape(.rect)
-                        }
-                        .accessibilityAddTraits(name == ssid ? .isSelected : [])
-                    }
-                } header: {
-                    Text("WLANs in der Nähe des Babyphones")
-                }
-            }
             Section {
-                TextField("Name des WLANs", text: $ssid)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                SecureField("Passwort", text: $password)
-                    .textContentType(.password)
-                    .focused($passwordFocused)
-                PastePassword(password: $password)
-                Button("WLAN hinzufügen") {
-                    // Ab Firmware 4.5.0 lehnt das Babyphone ein anderes Passwort für das gerade benutzte WLAN ab
-                    run(rejected: ssid == list?.current
-                        ? "Das Babyphone ist gerade mit diesem WLAN verbunden, das gespeicherte Passwort stimmt also. Es wurde nichts geändert."
-                        : "Das Babyphone hat das WLAN nicht angenommen. Prüfe Name und Passwort.") {
-                        try await monitor.addWifi(ssid, password: password)
-                        ssid = ""
-                        password = ""
+                if list?.scan != nil {
+                    Button(action: scan) {
+                        HStack {
+                            Label("WLANs scannen", systemImage: "wifi")
+                            Spacer()
+                            if scanning { ProgressView() }
+                        }
                     }
+                    .disabled(scanning)
                 }
-                .disabled(ssid.isEmpty || (!password.isEmpty && password.count < 8))
-                .id("add")
+                if scanning { Text("Das Babyphone sucht. Das dauert ein paar Sekunden, der Ton kann dabei kurz stocken.").font(.app(16)) }
+                ForEach(nearby, id: \.self) { name in
+                    Button {
+                        manual = false
+                        ssid = name
+                        password = ""
+                        passwordFocused = true
+                    } label: {
+                        HStack {
+                            Text(name)
+                            Spacer()
+                            if !manual, name == ssid { Image(systemName: "checkmark").fontWeight(.bold) }
+                        }
+                        .contentShape(.rect)
+                    }
+                    .foregroundStyle(.primary)
+                    .accessibilityAddTraits(!manual && name == ssid ? .isSelected : [])
+                }
+                if scanned, !scanning, nearby.isEmpty { Text("Kein weiteres WLAN gefunden.") }
+                Button {
+                    manual = true
+                    ssid = ""
+                    password = ""
+                    nameFocused = true
+                } label: {
+                    Label("Namen selbst eingeben", systemImage: "keyboard")
+                }
             } header: {
                 Text("Weiteres WLAN")
             } footer: {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(PastePassword.hint)
-                    Text("Zum Beispiel das WLAN bei den Großeltern. Achte auf die genaue Schreibweise. Das Babyphone kann nur WLANs mit 2,4 GHz. Gibt es dein WLAN zweimal, nimm das ohne „5G“ oder „5 GHz“ im Namen.")
+                if let list, list.scan == nil {
+                    Text("Scannen kann dieses Babyphone erst mit neuerer Firmware. Gib den Namen des WLANs selbst ein. Es kann nur WLANs mit 2,4 GHz.")
+                } else {
+                    Text("Scannen zeigt, was das Babyphone dort empfängt, wo es gerade steht. Für einen anderen Ort, zum Beispiel bei den Großeltern, gib den Namen selbst ein. Das Babyphone kann nur WLANs mit 2,4 GHz.")
                 }
             }
+            if manual || !ssid.isEmpty { addSection }
             if let problem { Text(problem).foregroundStyle(.red).id("problem") }
         }
         .font(.app(18))
         .navigationTitle("WLANs")
         .task { await reload() }
+    }
+
+    private var addSection: some View {
+        Section {
+            if manual {
+                TextField("Name des WLANs", text: $ssid)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($nameFocused)
+                    .submitLabel(.next)
+                    .onSubmit { passwordFocused = true }
+            }
+            SecureField("Passwort", text: $password)
+                .textContentType(.password)
+                .focused($passwordFocused)
+            PastePassword(password: $password)
+                .font(.app(16))
+            Button("WLAN hinzufügen") {
+                // Ab Firmware 4.5.0 lehnt das Babyphone ein anderes Passwort für das gerade benutzte WLAN ab
+                run(rejected: ssid == list?.current
+                    ? "Das Babyphone ist gerade mit diesem WLAN verbunden, das gespeicherte Passwort stimmt also. Es wurde nichts geändert."
+                    : "Das Babyphone hat das WLAN nicht angenommen. Prüfe Name und Passwort.") {
+                    try await monitor.addWifi(ssid, password: password)
+                    ssid = ""
+                    password = ""
+                    manual = false
+                }
+            }
+            .disabled(ssid.isEmpty || (!password.isEmpty && password.count < 8))
+            .id("add")
+        } header: {
+            Text(manual ? "WLAN eingeben" : "Passwort für „\(ssid)“").textCase(nil)
+        } footer: {
+            if manual { Text("Achte auf die genaue Schreibweise. Gibt es das WLAN zweimal, nimm das ohne „5G“ oder „5 GHz“ im Namen.") }
+        }
+    }
+
+    /// Lässt das Babyphone suchen und wartet auf das Ergebnis
+    private func scan() {
+        scanning = true
+        problem = nil
+        Task {
+            defer { scanning = false }
+            do {
+                let before = list?.scan ?? 0
+                try await monitor.scanWifi()
+                for _ in 0..<15 {
+                    try await Task.sleep(for: .seconds(1))
+                    // Beim Suchen kann eine Antwort ausbleiben
+                    guard let now = try? await monitor.wifiList() else { continue }
+                    list = now
+                    if now.scan ?? 0 != before {
+                        scanned = true
+                        let count = nearby.count
+                        AccessibilityNotification.Announcement(count == 0 ? "Kein weiteres WLAN gefunden" : count == 1 ? "1 WLAN gefunden" : "\(count) WLANs gefunden").post()
+                        return
+                    }
+                }
+                problem = "Die Suche hat nicht geklappt. Versuche es noch einmal oder gib den Namen selbst ein."
+            } catch {
+                problem = "Die Suche hat nicht geklappt. \(userText(error))"
+            }
+        }
     }
 
     private func reload() async {

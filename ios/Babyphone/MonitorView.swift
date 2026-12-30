@@ -66,15 +66,16 @@ struct MonitorView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView {
                 showSettings = false
-                // Erst schließen lassen, dann das nächste Blatt zeigen
-                Task {
-                    try? await Task.sleep(for: .milliseconds(600))
-                    openSetup()
-                }
+                addAfterSheet()
             }
         }
         .sheet(isPresented: $askOff) { OffSheet() }
-        .sheet(isPresented: $showDevices) { DevicesView() }
+        .sheet(isPresented: $showDevices) {
+            DevicesView {
+                showDevices = false
+                addAfterSheet()
+            }
+        }
         // Nach dem Tippen auf eine Mitteilung gehört das offene Blatt noch zum vorigen Babyphone
         .onChange(of: monitor.selectedName) {
             showHistory = false
@@ -96,6 +97,14 @@ struct MonitorView: View {
             }
         }
         #endif
+    }
+
+    /// Erst schließen lassen, dann das nächste Blatt zeigen
+    private func addAfterSheet() {
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            openSetup()
+        }
     }
 
     private func mood(at now: Date) -> Mood {
@@ -151,9 +160,10 @@ struct MonitorView: View {
 
     private func topBar(_ look: Mood.Look) -> some View {
         HStack(spacing: 8) {
-            if monitor.devices.count > 1 {
+            if !monitor.devices.isEmpty {
                 Button { showDevices = true } label: {
                     HStack(spacing: 7) {
+                        if let image = monitor.portrait { Portrait(image: image).padding(.trailing, 3) }
                         Text(name)
                         Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold))
                     }
@@ -161,7 +171,7 @@ struct MonitorView: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Babyphone wählen")
+                .accessibilityLabel("Babyphone wählen oder hinzufügen")
                 .accessibilityValue(name)
             } else {
                 Text(name)
@@ -241,6 +251,13 @@ struct MonitorView: View {
             .font(.app(18, bold: true))
         }
         if !typeSize.isAccessibilitySize { micWarning(mood) }
+        ForEach(monitor.batteries) { battery in
+            Label("\(battery.title): \(battery.text)", systemImage: battery.symbol)
+                .font(.app(17, bold: battery.isLow || battery.isMissing))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(battery.title): \(battery.text)")
+        }
         if let hint = monitor.wifiHint {
             Button(action: openSetup) {
                 Label(hint, systemImage: monitor.wifiIsOutage ? "exclamationmark.triangle.fill" : "wifi.slash")
