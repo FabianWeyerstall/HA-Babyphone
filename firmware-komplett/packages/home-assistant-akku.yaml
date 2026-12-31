@@ -1,0 +1,18 @@
+# =====================================================================
+#  Zusatz zum Paket Home Assistant: Akkus der Displays, die dieses Babyphone als Elternstation benutzen
+#
+#  Braucht die Pakete Verbindung und Home Assistant. Die Integration HA-Babyphone zeigt sie auf der Babyphone-Seite und
+#  meldet sich bei 20 % und bei 10 % auf dem iPhone. Ist das Babyphone selbst ein Display, steht sein eigener dabei.
+# =====================================================================
+text_sensor:
+  - platform: template
+    name: "Akkus"
+    icon: mdi:battery
+    entity_category: diagnostic
+    update_interval: 5s
+    lambda: |-
+      static std::string last;
+      const std::string now = id(geraet).batteries().json(millis());
+      if (now == last) return {};
+      last = now;
+      return now;

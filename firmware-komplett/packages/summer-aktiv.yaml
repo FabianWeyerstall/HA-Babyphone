@@ -1,0 +1,47 @@
+# =====================================================================
+#  Zusatz für die Elternstation ohne Lautsprecher (T-Display S3): aktiver Summer
+#
+#  Anschluss: Plus an GPIO2, Minus an GND. Mit rund 50 Ohm dazwischen kratzte ein TMB096A03 nur, ohne Widerstand piept er
+#  gut. Ohne Widerstand begrenzt nur der Summer den Strom: der ähnliche TMB09A03 ist mit 30 mA angegeben, der hier ist ungemessen.
+#  Schonender für den Pin, und nötig bei mehr Strom: NPN-Transistor und Diode wie in summer-passiv.yaml.
+#  Fertiges Modul (3 Pins): Signal an GPIO2, GND an GND, VCC an 3V.
+#
+#  Aktiv heißt: Er piept, sobald er Spannung bekommt, immer im selben Ton. Leiser wird er nur durch kürzere Pieptöne.
+#  Ein Stück Klebeband über dem Loch dämpft ihn zusätzlich.
+#
+#  Lautstärke und Aus: am Display auf der Seite "Signalton".
+# =====================================================================
+substitutions:
+  summer_pin: GPIO2
+  summer_invertiert: "false"      # "true", wenn das Modul bei LOW piept
+
+output:
+  - platform: gpio
+    id: summer
+    pin:
+      number: ${summer_pin}
+      inverted: ${summer_invertiert}
+
+script:
+  - id: summer_piepen
+    mode: restart
+    parameters:
+      anzahl: int
+      dauer: int
+    then:
+      - output.turn_off: summer
+      - repeat:
+          count: !lambda return anzahl;
+          then:
+            - output.turn_on: summer
+            - delay: !lambda return dauer;
+            - output.turn_off: summer
+            - delay: 180ms
+
+elternstation:
+  on_tone:
+    # Geräusch: zwei kurze Pieptöne, Warnung: drei. Leise 15 ms, mittel 36 ms, laut 60 ms
+    - script.execute:
+        id: summer_piepen
+        anzahl: !lambda "return warnung ? 3 : 2;"
+        dauer: !lambda return (int) (lautstaerke * 60);

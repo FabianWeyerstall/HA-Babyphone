@@ -1,0 +1,76 @@
+# =====================================================================
+#  Zusatz zum Paket Home Assistant für Geräte mit Display: Babyphone oder Elternstation?
+#
+#  Als Elternstation ist das eigene Mikrofon aus. Home Assistant darf dann nicht "Alles ruhig" zeigen, und die
+#  Alarmschwelle gehört zum gekoppelten Babyphone: Sie zeigt dessen Wert und ändert ihn auch dort. Ohne Verbindung ist
+#  sie unbekannt. Den eigenen Wert behält das Gerät für später, wenn es selbst Babyphone ist.
+#
+#  Braucht die Pakete Kern und Home Assistant und in der Datei des Boards `elternstation:` mit `id: station`.
+# =====================================================================
+text_sensor:
+  - platform: template
+    name: "Rolle"
+    icon: mdi:account-switch
+    entity_category: diagnostic
+    update_interval: 2s
+    lambda: |-
+      using esphome::elternstation::Mode;
+      const auto mode = id(station).station().settings().mode;
+      const std::string now = mode == Mode::PARENT ? "Elternstation" : mode == Mode::BABY ? "Babyphone" : "Nicht gewählt";
+      static std::string last;
+      if (now == last) return {};
+      last = now;
+      return now;
+
+  # Gerätename des Babyphones, bei dem die Elternstation zuhört
+  - platform: template
+    name: "Gekoppelt mit"
+    icon: mdi:link-variant
+    entity_category: diagnostic
+    update_interval: 2s
+    lambda: |-
+      using esphome::elternstation::Mode;
+      auto &s = id(station).station();
+      const std::string now = s.settings().mode == Mode::PARENT ? s.target_name() : "";
+      static std::string last = "?";
+      if (now == last) return {};
+      last = now;
+      return now;
+
+globals:
+  - id: schwelle_weitergegeben
+    type: bool
+    initial_value: "false"
+
+number:
+  - id: !extend schwelle
+    set_action:
+      - lambda: |-
+          using esphome::elternstation::Mode;
+          auto &s = id(station).station();
+          if (s.settings().mode != Mode::PARENT) return;
+          s.set_threshold(x);  // tut ohne Verbindung nichts
+          id(schwelle_weitergegeben) = true;
+
+interval:
+  - interval: 500ms
+    then:
+      - lambda: |-
+          using esphome::elternstation::Mode;
+          auto &s = id(station).station();
+          if (s.settings().mode != Mode::PARENT) return;
+          static float own = NAN;
+          if (std::isnan(own)) {
+            auto saved = id(schwelle).make_entity_preference<float>();
+            if (!saved.load(&own)) own = 60;
+          }
+          if (id(schwelle_weitergegeben)) {
+            // Die Entität hat den Wert eben auch als den eigenen gespeichert
+            id(schwelle_weitergegeben) = false;
+            auto saved = id(schwelle).make_entity_preference<float>();
+            saved.save(&own);
+          }
+          const float now = s.link() == esphome::elternstation::Link::CONNECTED ? s.threshold() : NAN;
+          const float shown = id(schwelle).state;
+          if (std::isnan(now) != std::isnan(shown) || std::fabs(now - shown) >= 0.5f)
+            id(schwelle).publish_state(now);

@@ -1,0 +1,194 @@
+# =====================================================================
+#  Rundes Display: Waveshare ESP32-S3-Touch-AMOLED-1.75C (466 x 466, Akku)
+#  Laesst sich am Gerät als Babyphone oder als Elternstation benutzen.
+#
+#  Als Babyphone tut es dasselbe wie der Super Mini. Als Elternstation
+#  koppelt es sich per Bluetooth mit einem Babyphone, auch ganz ohne Handy
+#  und WLAN. Alles Gemeinsame steht in packages/.
+#
+#  ACHTUNG, noch nicht am Gerät geprüft: Die 1.75C weicht bei drei Pins von
+#  der 1.75 ohne C ab (Display-Reset 1, Touch-Reset 2, MCLK 16). Dafür gibt es
+#  bisher nur eine Quelle (lcdultrapro.com). Bleibt das Display schwarz oder
+#  der Ton stumm, zuerst hier mit den Werten der 1.75 probieren: 39, 40, 42.
+# =====================================================================
+substitutions:
+  name: babydisplay
+  friendly_name: Babydisplay
+  board: esp32s3
+  boot_pin: GPIO0
+  zuhoerer: "4"
+  nur_nach_einstecken: "false"    # hat einen Akku, "Einstecken" gibt es nicht: 10 Minuten nach jedem Start
+  bluetooth_verbindung: "true"
+  verstaerkung: "4"
+  pegel_abgleich: "102"            # Geschätzt aus den Datenblättern. Am Gerät mit dem Lautstärketest nachmessen.
+  pin_display_reset: GPIO1
+  pin_touch_reset: GPIO2
+  pin_mclk: GPIO16
+
+
+# Welche Wege dieses Gerät kann. Einen Weg abschalten: # vor die Zeile setzen und neu aufspielen.
+packages:
+  kern: !include packages/kern.yaml
+  taste: !include packages/testtaste.yaml
+  # ESP zu ESP und ESP zu App. Die Elternstation braucht es immer.
+  verbindung: !include packages/verbindung.yaml
+  # zusätzlich fürs iPhone, braucht "verbindung"
+  iphone: !include packages/iphone.yaml
+  # ESP zu Home Assistant
+  home_assistant: !include packages/home-assistant.yaml
+  # WLANs auch in Home Assistant verwalten, braucht "verbindung" und "home_assistant"
+  home_assistant_wlan: !include packages/home-assistant-wlan.yaml
+  # Akkus der Elternstationen, braucht "verbindung" und "home_assistant"
+  home_assistant_akku: !include packages/home-assistant-akku.yaml
+  # sagt Home Assistant, ob es gerade Babyphone oder Elternstation ist
+  home_assistant_rolle: !include packages/home-assistant-rolle.yaml
+  # Bild je Babyphone: Hintergrund auf dem runden Display, Profilbild in Home Assistant
+  bild: !include packages/bild.yaml
+  home_assistant_bild: !include packages/home-assistant-bild.yaml
+
+esp32:
+  flash_size: 16MB                # 32 MB sind verbaut, die obere Hälfte gilt in ESPHome noch als Experiment
+  cpu_frequency: 240MHZ
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_SPIRAM_FETCH_INSTRUCTIONS: "y"
+      CONFIG_SPIRAM_RODATA: "y"
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+esp32_ble_tracker:
+  scan_parameters:
+    continuous: false             # gesucht wird nur, wenn das Babyphone fehlt (macht elternstation selbst)
+    active: true
+    interval: 200ms
+    window: 60ms
+
+time:
+  - platform: sntp
+    id: uhr
+    timezone: Europe/Berlin
+
+i2c:
+  id: bus
+  sda: GPIO15
+  scl: GPIO14
+  frequency: 400kHz
+
+# --- Ton -------------------------------------------------------------
+i2s_audio:
+  - id: i2s_mic
+    i2s_lrclk_pin:
+      number: GPIO45
+      ignore_strapping_warning: true
+    i2s_bclk_pin: GPIO9
+    i2s_mclk_pin: ${pin_mclk}
+
+audio_adc:
+  - platform: es7210
+    id: mikrofon_chip
+    i2c_id: bus
+    bits_per_sample: 16bit
+    sample_rate: 16000
+    mic_gain: 30dB
+
+audio_dac:
+  - platform: es8311
+    id: lautsprecher_chip
+    i2c_id: bus
+    bits_per_sample: 16bit
+    sample_rate: 16000
+
+microphone:
+  - platform: i2s_audio
+    id: mic
+    i2s_audio_id: i2s_mic
+    i2s_din_pin: GPIO10
+    adc_type: external
+    pdm: false
+    channel: left
+    sample_rate: 16000
+    bits_per_sample: 16bit
+
+speaker:
+  - platform: i2s_audio
+    id: lautsprecher
+    i2s_audio_id: i2s_mic
+    i2s_dout_pin: GPIO8
+    dac_type: external
+    audio_dac: lautsprecher_chip
+    channel: mono
+    sample_rate: 16000
+    bits_per_sample: 16bit
+
+output:
+  - platform: gpio
+    id: verstaerker
+    pin:
+      number: GPIO46
+      ignore_strapping_warning: true
+
+# --- Display ---------------------------------------------------------
+spi:
+  id: qspi
+  type: quad
+  clk_pin: GPIO38
+  data_pins: [GPIO4, GPIO5, GPIO6, GPIO7]
+
+display:
+  - platform: mipi_spi
+    id: anzeige
+    spi_id: qspi
+    model: WAVESHARE-ESP32-S3-TOUCH-AMOLED-1.75
+    reset_pin: ${pin_display_reset}
+
+touchscreen:
+  - platform: cst9220              # erkennt auch den CST9217 der 1.75C
+    id: finger
+    i2c_id: bus
+    interrupt_pin: GPIO11
+    reset_pin: ${pin_touch_reset}
+    transform:
+      mirror_x: true
+      mirror_y: true
+
+lvgl:
+  displays: [anzeige]
+  touchscreens: [finger]
+  buffer_size: 25%
+  pages:                           # leer: gezeichnet wird in components/elternstation/ui.cpp
+    - id: seite
+      scrollable: false
+
+elternstation:
+  id: station
+  layout: rund
+  pmic:
+    i2c_id: bus
+  speaker: lautsprecher
+  on_brightness:
+    - lambda: id(anzeige).set_brightness((uint8_t) (x * 255));
+  on_amplifier:
+    - if:
+        condition:
+          lambda: return x;
+        then:
+          - output.turn_on: verstaerker
+        else:
+          - output.turn_off: verstaerker
+
+binary_sensor:
+  - platform: gpio                 # Taste PWR weckt das Display
+    id: pwr_taste
+    internal: true
+    pin:
+      number: GPIO3
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+      ignore_strapping_warning: true
+    on_press:
+      - lambda: id(station).wake();

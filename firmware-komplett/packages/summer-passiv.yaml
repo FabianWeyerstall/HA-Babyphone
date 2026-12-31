@@ -1,0 +1,35 @@
+# =====================================================================
+#  Zusatz für die Elternstation ohne Lautsprecher (T-Display S3): passiver Summer
+#
+#  Anschluss mit fertigem Modul (3 Pins): Signal -> GPIO2, GND -> GND, VCC -> 3V.
+#  Anschluss ohne Modul: GPIO2 -> 1 kOhm -> Basis eines NPN-Transistors (z. B. 2N2222), Emitter -> GND, Summer zwischen
+#  Kollektor und 3V (oder 5V). Parallel zum Summer eine Diode (1N4148), Strich zur Plusseite. Nicht direkt an den Pin:
+#  Viele Summer ziehen mehr Strom, als der ESP32 liefern darf.
+#
+#  Passiv heißt: An Gleichspannung knackt er nur. Dafür kann er weiche Töne in verschiedener Lautstärke.
+#
+#  Lautstärke und Aus: am Display auf der Seite "Signalton".
+# =====================================================================
+substitutions:
+  summer_pin: GPIO2
+  summer_invertiert: "false"      # "true", wenn das Modul bei LOW piept
+
+output:
+  - platform: ledc
+    id: summer
+    channel: 2                     # eigener Takt, sonst würde das Displaylicht mitflackern
+    pin:
+      number: ${summer_pin}
+      inverted: ${summer_invertiert}
+
+rtttl:
+  id: summer_melodie
+  output: summer
+
+elternstation:
+  on_tone:
+    # Am lautesten ist er, wenn er die halbe Zeit Strom bekommt
+    - lambda: id(summer_melodie).set_gain(lautstaerke * lautstaerke * 0.5f);
+    - rtttl.play:
+        id: summer_melodie
+        rtttl: !lambda 'return warnung ? "w:d=8,o=5,b=120:g,16p,4c" : "g:d=16,o=5,b=100:a,p,d6,p,8d6";'

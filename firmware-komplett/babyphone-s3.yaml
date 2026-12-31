@@ -1,0 +1,26 @@
+# Babyphone mit ESP32-S3 Super Mini und INMP441
+substitutions:
+  board: esp32s3
+  boot_pin: GPIO0                 # BOOT-Taste für das Testgeräusch
+  zuhoerer: "4"
+
+# Welche Wege dieses Babyphone kann. Einen Weg abschalten: # vor die Zeile setzen und neu aufspielen.
+packages:
+  board: !include packages/supermini.yaml
+  kern: !include packages/kern.yaml
+  taste: !include packages/testtaste.yaml
+  # ESP zu ESP (Elternstation) und ESP zu App
+  verbindung: !include packages/verbindung.yaml
+  # zusätzlich fürs iPhone, braucht "verbindung"
+  iphone: !include packages/iphone.yaml
+  # ESP zu Home Assistant
+  home_assistant: !include packages/home-assistant.yaml
+  # WLANs auch in Home Assistant verwalten, braucht "verbindung" und "home_assistant"
+  home_assistant_wlan: !include packages/home-assistant-wlan.yaml
+  # Akkus der Elternstationen, braucht "verbindung" und "home_assistant"
+  home_assistant_akku: !include packages/home-assistant-akku.yaml
+  # WLAN aus Home Assistant über Bluetooth eintragen, braucht "verbindung" und "taste"
+  home_assistant_einrichtung: !include packages/home-assistant-einrichtung.yaml
+  # Bild je Babyphone: Hintergrund auf dem runden Display, Profilbild in Home Assistant
+  bild: !include packages/bild.yaml
+  home_assistant_bild: !include packages/home-assistant-bild.yaml

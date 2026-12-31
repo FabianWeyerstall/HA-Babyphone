@@ -1,0 +1,98 @@
+# =====================================================================
+#  Zusatz: WireGuard-Tunnel nach Hause
+#
+#  Damit erscheint das Babyphone auch aus einem fremden WLAN in Home Assistant, samt Alarm und Mithören. Braucht die
+#  Pakete Verbindung und Home Assistant, dazu Home Assistant ab 2026.10.
+#
+#  Geräte ohne Display brauchen dazu wireguard-ohne-display.yaml. Bei denen mit Display schaltet man am Display und die
+#  Uhr (id: uhr) ist schon da.
+#
+#  Der Zugang steht nicht hier, sondern wird am Gerät gespeichert: in der App den QR-Code scannen oder in Home Assistant
+#  die Aktion "wireguard_einrichten" benutzen. Durch den Tunnel geht nur, was mit Home Assistant zu tun hat.
+# =====================================================================
+substitutions:
+  versie: "4.7.0-wireguard"
+
+# Nur Platzhalter, die ESPHome verlangt. Die Komponente tunnel ersetzt sie beim Start durch den gespeicherten Zugang,
+# und ohne Zugang bleibt WireGuard aus.
+wireguard:
+  id: wg
+  address: 127.0.0.2
+  private_key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+  peer_endpoint: 127.0.0.1
+  peer_public_key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+  peer_persistent_keepalive: 25s   # hält den Weg durch den fremden Router offen
+  reboot_timeout: 0s               # ohne Tunnel weiterlaufen, App und Bluetooth gehen ja trotzdem
+
+tunnel:
+  id: wg_zugang
+
+# Ver- und Entschlüsseln laufen im Netzwerk-Task, ab Werk hat er nur 3 KB Stack
+esp32:
+  framework:
+    sdkconfig_options:
+      CONFIG_LWIP_TCPIP_TASK_STACK_SIZE: "4096"
+
+api:
+  # Das Babyphone meldet sich selbst bei dem Home Assistant, mit dem es zuletzt verbunden war. So ist egal, unter
+  # welcher Adresse es dort eingetragen ist.
+  outgoing_connection:
+    delay: 30s
+  on_client_connected:
+    - lambda: id(wg_zugang).client_connected();
+  actions:
+    - action: wireguard_einrichten
+      variables:
+        konfiguration: string
+      then:
+        - lambda: id(wg_ok) = id(wg_zugang).tunnel_configure(konfiguration);
+        - api.respond:
+            success: !lambda return id(wg_ok);
+            error_message: "Nicht gespeichert. Füge den ganzen Text der WireGuard-Konfiguration ein, von [Interface] bis zum Endpoint."
+    - action: wireguard_entfernen
+      then:
+        - lambda: id(wg_zugang).tunnel_forget();
+
+globals:
+  - id: wg_ok
+    type: bool
+
+switch:
+  - platform: template
+    id: wg_schalter
+    name: "WireGuard"
+    icon: mdi:vpn
+    entity_category: config
+    lambda: return id(wg_zugang).is_on();
+    turn_on_action:
+      - lambda: |-
+          if (!id(wg_zugang).tunnel_switch(true))
+            ESP_LOGW("tunnel", "Erst den Zugang eintragen");
+    turn_off_action:
+      - lambda: id(wg_zugang).tunnel_switch(false);
+
+  # Merkt sich das WLAN, in dem das Babyphone gerade ist. Weitere trägt man ein, sobald es dort ist, oder in der App.
+  - platform: template
+    id: wg_heimnetz
+    name: "WireGuard in diesem WLAN aus"
+    icon: mdi:home-lock
+    entity_category: config
+    lambda: return id(wg_zugang).is_at_home();
+    turn_on_action:
+      - lambda: id(wg_zugang).set_current_home(true);
+    turn_off_action:
+      - lambda: id(wg_zugang).set_current_home(false);
+
+binary_sensor:
+  - platform: template
+    name: "WireGuard-Tunnel"
+    device_class: connectivity
+    entity_category: diagnostic
+    lambda: return id(wg_zugang).is_up();
+
+sensor:
+  - platform: wireguard
+    wireguard_id: wg
+    latest_handshake:
+      name: "WireGuard letzter Kontakt"
+      entity_category: diagnostic

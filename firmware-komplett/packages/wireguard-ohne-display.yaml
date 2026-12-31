@@ -1,0 +1,19 @@
+# =====================================================================
+#  Zusatz zu wireguard.yaml für Geräte ohne Display: Uhrzeit und Einschalten mit der Taste OK (BOOT).
+#  Braucht das Paket Testtaste.
+# =====================================================================
+# WireGuard braucht die Uhrzeit, und zwar aus dem Internet: Home Assistant ist ja erst durch den Tunnel erreichbar
+time:
+  - platform: sntp
+    id: uhr
+    timezone: Europe/Berlin
+
+# Schaltet nur ein: für den Fall, dass man den Tunnel unterwegs ausgeschaltet hat und Home Assistant das Babyphone
+# deshalb nicht mehr erreicht.
+binary_sensor:
+  - id: !extend boot_taste
+    on_click:
+      - min_length: 5s
+        max_length: 20s
+        then:
+          - lambda: id(wg_zugang).tunnel_switch(true);

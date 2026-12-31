@@ -1,0 +1,43 @@
+# =====================================================================
+#  Weg: verschlüsselte Verbindung über WLAN und Bluetooth
+#
+#  Darüber sprechen iPhone-App und Elternstation, beide in derselben Sprache (components/protokoll).
+#  Für ESP zu ESP genügt dieses Paket, ganz ohne Handy, WLAN und Home Assistant.
+#  Die WLANs trägt man in der App ein, sie werden im Babyphone gespeichert und stehen deshalb nicht hier.
+# =====================================================================
+substitutions:
+  koppeltaste: boot_taste        # Paket Testtaste. Neue iPhones und Elternstationen koppeln nur nach einem Druck darauf.
+  nur_nach_einstecken: "true"    # koppeln nur nach echtem Einstecken, nicht nach automatischen Neustarts
+  bluetooth_verbindung: "true"   # Startwert. Danach gilt, was in der App oder am Schalter eingestellt ist.
+
+esp32_ble_server:
+  max_clients: 3                 # so viele iPhones oder Elternstationen gleichzeitig per Bluetooth
+
+babyphone:
+  id: geraet
+  port: 8080
+  strict_pairing: ${nur_nach_einstecken}
+  pairing_button: ${koppeltaste}
+  bluetooth_link: ${bluetooth_verbindung}  # Alarm, Pegel und Ton auch ohne WLAN
+
+wifi:
+  reboot_timeout: 0s             # macht babyphone selbst, aber nie bei laufender Bluetooth-Verbindung
+
+# So findet man das Babyphone, egal in welchem WLAN und mit welcher IP
+mdns:
+  services:
+    - service: _babyphone
+      protocol: _tcp
+      port: 8080
+
+switch:
+  - platform: template
+    id: bluetooth_schalter
+    name: "Bluetooth-Verbindung"
+    icon: mdi:bluetooth
+    entity_category: config
+    lambda: return id(geraet).is_live();
+    turn_on_action:
+      - lambda: id(geraet).set_live(true);
+    turn_off_action:
+      - lambda: id(geraet).set_live(false);

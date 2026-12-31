@@ -8,7 +8,8 @@ Mit dieser App wird dein iPhone zum Empfänger für das selbst gebaute Babyphone
 | --- | --- | --- |
 | <img src="bilder-ios/hauptseite.png" alt="Hauptseite mit Bild: Alles ruhig, Akku 76 Prozent, Knopf Live mithören" width="240"> | <img src="bilder-ios/auswahl.png" alt="Liste Deine Babyphones mit Bild, Zustand und dem Knopf Babyphone hinzufügen" width="240"> | <img src="bilder-ios/koppeln-ok.png" alt="Hinweis: Drück am Babyphone auf OK" width="240"> |
 
-> **Wichtig:** Das ist ein Bastelprojekt und kein geprüftes Babyphone. Probiere alles gründlich aus, bevor du dich darauf verlässt, und lass am Anfang ein gekauftes Babyphone mitlaufen.
+> [!CAUTION]
+> **Das ist ein Bastelprojekt, kein Medizinprodukt und kein geprüftes Babyphone.** Benutze es nur unter Aufsicht und verlass dich nie allein darauf. Die App braucht WLAN oder Bluetooth. Reißt die Verbindung ab, ist der Akku leer oder die App beendet, **kommt kein Alarm**. Probiere alles gründlich aus und lass am Anfang ein gekauftes Babyphone mitlaufen.
 
 **Inhalt:** [Was du brauchst](#was-du-brauchst) · [App installieren](#app-installieren) · [Babyphone koppeln](#babyphone-koppeln) · [So benutzt du die App](#so-benutzt-du-die-app) · [Bild](#bild-einstellen) · [Weiteres WLAN](#weiteres-wlan-eintragen) · [WireGuard](#von-unterwegs-mit-wireguard) · [Alle 7 Tage erneuern](#alle-7-tage-erneuern) · [Wenn etwas nicht klappt](#wenn-etwas-nicht-klappt)
 
@@ -18,9 +19,9 @@ Mit dieser App wird dein iPhone zum Empfänger für das selbst gebaute Babyphone
 - einen Mac mit Xcode 16 oder neuer (kostenlos im App Store)
 - deine Apple-ID, ein bezahltes Entwicklerkonto ist nicht nötig
 - ein USB-Kabel für das iPhone
-- ein Babyphone mit der **Firmware für die App**
+- ein Babyphone mit der **[kompletten Firmware](README.md#komplette-firmware-für-app-displays-und-wireguard)**
 
-> **Noch nicht nutzbar:** Die App braucht eine Firmware mit App-Anbindung (ab Version 4.6.0, für Bild, Akku, WLAN-Suche und WireGuard ab 4.7.0). Die ist in diesem Projekt **noch nicht veröffentlicht**. Die Firmware aus der [Hauptanleitung](README.md) ist nur für Home Assistant und lässt sich mit der App nicht koppeln. Du kannst die App schon bauen, aber noch nicht damit überwachen.
+> **Wichtig:** Mit der einfachen Firmware aus Schritt 3 der Hauptanleitung lässt sich die App nicht koppeln. Sie ist nur für Home Assistant. Du brauchst die komplette Firmware.
 
 Die App gibt es nicht im App Store. Du baust sie mit Xcode selbst, das dauert beim ersten Mal etwa eine halbe Stunde.
 
@@ -117,7 +118,7 @@ Ist das Babyphone schon dort und findet kein WLAN, nimm dort **WLAN neu einricht
 
 ### Von unterwegs mit WireGuard
 
-Mit WireGuard erreicht das Babyphone dein Home Assistant auch aus einem fremden WLAN. Was das ist und was du dafür brauchst, steht in der [Hauptanleitung](README.md#von-unterwegs-mit-wireguard-vorschau).
+Mit WireGuard erreicht das Babyphone dein Home Assistant auch aus einem fremden WLAN. Was das ist und was du dafür brauchst, steht in der [Hauptanleitung](README.md#von-unterwegs-mit-wireguard).
 
 1. Lege in deinem WireGuard-Server einen neuen Client nur für das Babyphone an.
 2. Öffne in der App die **Einstellungen**, tippe auf dein Babyphone, dann auf **Von unterwegs (WireGuard)** und auf **QR-Code scannen**. Du kannst den Code auch aus deinen Fotos nehmen oder den Text einfügen.
@@ -200,7 +201,7 @@ Gut zu wissen:
 - SideStore zählt selbst als eine der 3 Apps.
 - Erneuere tagsüber und nicht, während die App überwacht.
 - Bleib bei einem Weg. Die App aus Xcode und die aus SideStore können zwei getrennte Apps sein, dann kommen Mitteilungen doppelt.
-- Diesen Weg haben wir mit der aktuellen App noch nicht ausprobiert.
+- Diesen Weg habe ich mit der aktuellen App noch nicht ausprobiert.
 
 ## Wenn etwas nicht klappt
 
@@ -217,7 +218,7 @@ Gut zu wissen:
 
 ## Stand der Tests
 
-Diese Anleitung gehört zu App 4.6.1. Sie läuft auf einem echten iPhone, aber noch nicht jede neue Funktion ist dort erprobt. Dazu gehören der Hinweis bei lautlosem iPhone, die Suche nach WLANs und die Heimnetze. Die Bilder zeigen erfundene Namen, einige stammen aus der Fassung davor.
+Diese Anleitung gehört zu App 4.6.1. Sie läuft auf einem echten iPhone. Die Bilder zeigen erfundene Namen, einige stammen aus der Fassung davor.
 
 ## Für Neugierige
 

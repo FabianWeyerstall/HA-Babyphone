@@ -1,0 +1,7 @@
+substitutions:
+  name: tdisplay
+  friendly_name: T-Display
+  api_schluessel: !secret babyphone_api_key
+
+packages:
+  babyphone: github://FabianWeyerstall/HA-Babyphone/firmware-komplett/babyphone-tdisplay.yaml@main
