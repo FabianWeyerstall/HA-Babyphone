@@ -369,7 +369,7 @@ Ein kleines Gerät mit Display liegt bei dir und zeigt, ob alles ruhig ist. Es v
 
 <img src="bilder/display-t3.png" alt="T-Display S3: Auswahl Babyphone oder Elternstation, Alles ruhig, Geräusch 78 dB, als Babyphone mit verbundenem Gerät">
 
-Beide Displays lassen sich auch selbst als Babyphone beim Kind benutzen, nicht nur als Elternstation.
+Beide Displays lassen sich auch selbst als Babyphone beim Kind benutzen, nicht nur als Elternstation. Home Assistant zeigt ab Version 0.11.1 der Integration an, was ein Display gerade ist. Wird aus einem überwachenden Display eine Elternstation, bekommst du die Mitteilung **Überwacht nicht mehr**.
 
 **Das zeigen die kleinen Symbole:**
 
@@ -406,7 +406,7 @@ Steht das Babyphone bei den Großeltern oder im Urlaub, ist es in einem fremden 
 
 **Das brauchst du:** einen WireGuard-Server zu Hause, zum Beispiel in deinem Router (UniFi kann das), und Home Assistant ab Version 2026.10.
 
-<img src="bilder/ha-wireguard.png" alt="Bereich Von unterwegs: Schalter WireGuard, Tunnel verbunden, Schalter In diesem WLAN aus, Zugang eintragen" width="240">
+<img src="bilder/ha-wireguard.png" alt="Bereich Von unterwegs: Schalter WireGuard, Tunnel verbunden, Schalter Tunnel in diesem WLAN, Zugang eintragen" width="240">
 
 1. Lege in deinem WireGuard-Server einen neuen Client an, nur für dieses Babyphone, und lade die Konfigurationsdatei herunter.
 2. Öffne die Seite **Babyphone**, scrolle zu **Von unterwegs** und öffne **Zugang eintragen**.
@@ -415,7 +415,7 @@ Steht das Babyphone bei den Großeltern oder im Urlaub, ist es in einem fremden 
 
 Gut zu wissen:
 
-- **Zu Hause brauchst du den Tunnel nicht.** Schalte dort **In diesem WLAN aus** ein. Dann bleibt WireGuard in diesem WLAN aus und geht in jedem anderen von selbst an. Das geht für bis zu 6 WLANs. Mach das nur, wo Home Assistant auch ohne Tunnel erreichbar ist.
+- **Zu Hause brauchst du den Tunnel nicht.** Schalte dort **Tunnel in diesem WLAN** aus. Dann bleibt WireGuard in diesem WLAN aus und geht in jedem anderen von selbst an. Das geht für bis zu 6 WLANs. Mach das nur, wo Home Assistant auch ohne Tunnel erreichbar ist.
 - Ohne diese Einstellung steht zu Hause oft „Nicht verbunden“. Das ist normal, viele Router lassen den Tunnel von innen nicht zu.
 - **Lass WireGuard unterwegs an.** Schaltest du es aus, verliert Home Assistant das Babyphone. Wieder einschalten kannst du es dann mit der Taste **OK** am Babyphone, 5 Sekunden gedrückt.
 - Die Konfigurationsdatei ist ein Schlüssel zu deinem Netz. Gib sie nicht weiter. Home Assistant speichert sie nicht, sie liegt nur im Babyphone.
