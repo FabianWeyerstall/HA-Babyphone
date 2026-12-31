@@ -1,0 +1,10 @@
+# =====================================================================
+#  Zusatz: WLAN aus Home Assistant eintragen, ganz ohne App und Kabel
+#
+#  Braucht die Pakete Verbindung und Testtaste. Home Assistant braucht Bluetooth oder einen Bluetooth-Proxy in der Nähe.
+#  Fehlt dem Babyphone ein WLAN, meldet Home Assistant ein neues Gerät ("Improv via BLE"). Dort Name und Passwort
+#  eintippen und am Babyphone einmal kurz BOOT drücken. Der Druck gilt eine Minute, ohne ihn nimmt es nichts an.
+#  Die anderen gespeicherten WLANs bleiben erhalten.
+# =====================================================================
+babyphone:
+  improv_button: boot_taste

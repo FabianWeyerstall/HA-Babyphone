@@ -1,0 +1,43 @@
+# =====================================================================
+#  Zusatz zum Paket Home Assistant: gespeicherte WLANs verwalten wie in der App
+#
+#  Braucht die Pakete Verbindung und Home Assistant. Passwörter gehen nur zum Babyphone hin, nie zurück.
+# =====================================================================
+
+api:
+  # WLANs verwalten wie in der App, in Home Assistant unter Entwicklerwerkzeuge > Aktionen
+  actions:
+    - action: wlan_hinzufuegen
+      variables:
+        ssid: string
+        passwort: string
+      then:
+        - lambda: id(wlan_ok) = id(geraet).add_network(ssid, passwort);
+        - api.respond:
+            success: !lambda return id(wlan_ok);
+            error_message: "Nicht gespeichert. Der Name braucht 1 bis 32 Zeichen, das Passwort mindestens 8 oder keins. Das Passwort des gerade benutzten WLANs lässt sich nicht ändern."
+    - action: wlan_entfernen
+      variables:
+        ssid: string
+      then:
+        - lambda: id(wlan_ok) = id(geraet).forget_network(ssid);
+        - api.respond:
+            success: !lambda return id(wlan_ok);
+            error_message: "Nicht entfernt. Dieses WLAN ist nicht gespeichert, oder das Babyphone ist gerade damit verbunden."
+
+globals:
+  - id: wlan_ok
+    type: bool
+
+text_sensor:
+  - platform: wifi_info
+    ssid:
+      name: "WLAN"
+      icon: mdi:wifi
+      entity_category: diagnostic
+  - platform: template
+    name: "Gespeicherte WLANs"
+    icon: mdi:wifi-cog
+    entity_category: diagnostic
+    update_interval: 5s
+    lambda: return id(geraet).networks_text();

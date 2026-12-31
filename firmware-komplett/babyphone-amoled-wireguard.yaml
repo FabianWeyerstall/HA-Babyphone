@@ -1,0 +1,4 @@
+# Wie babyphone-amoled.yaml, dazu WireGuard. Ab Werk ohne Zugang und damit aus. Braucht Home Assistant ab 2026.10.
+packages:
+  basis: !include babyphone-amoled.yaml
+  wireguard: !include packages/wireguard.yaml

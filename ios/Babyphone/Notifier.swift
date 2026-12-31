@@ -53,6 +53,27 @@ final class Notifier: NSObject {
         [.authorizedWhenInUse, .authorizedAlways].contains(location.authorizationStatus)
     }
 
+    /// Der Schalter „Hinweis beim Einstecken“. Von Anfang an gewollt, wirkt aber erst mit der Standortfreigabe.
+    private var presenceWanted: Bool {
+        get { UserDefaults.standard.object(forKey: "presenceWanted") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "presenceWanted") }
+    }
+    var presenceOn: Bool { presenceWanted && locationAllowed }
+
+    func setPresence(_ on: Bool) {
+        presenceWanted = on
+        if on {
+            requestLocationPermission()
+        } else {
+            removePresence()
+        }
+    }
+
+    private func removePresence() {
+        center.removePendingNotificationRequests(withIdentifiers: [ID.presence])
+        clearPresence()
+    }
+
     /// Beim Start der App: Mitteilungen aus früheren Fassungen, deren Kennung noch keinen Namen trug („-ble“: vor 4.0.6)
     func removeOld() {
         let old = [ID.presence + "-ble"] + DeviceNotifier.ID.monitoring
@@ -65,7 +86,7 @@ final class Notifier: NSObject {
     /// iOS selbst achtet auf das iBeacon-Signal und zeigt die Mitteilung, auch wenn die App nicht läuft.
     /// Nur einmal anmelden: Jede neue Anmeldung in der Nähe des Babyphones kann sie noch einmal auslösen.
     func schedulePresence() {
-        guard locationAllowed, !isSchedulingPresence else { return }
+        guard presenceOn, !isSchedulingPresence else { return }
         isSchedulingPresence = true
         Task {
             defer { isSchedulingPresence = false }
@@ -74,6 +95,7 @@ final class Notifier: NSObject {
                 guard old.content.body != presenceContent().body, UIApplication.shared.applicationState == .active else { return }
             }
             try? await center.add(presenceRequest())
+            if !presenceOn { removePresence() }  // inzwischen ausgeschaltet
         }
     }
 
@@ -120,8 +142,9 @@ final class DeviceNotifier {
         static let wifi = "wifi"
         static let wifiBack = "wifi-back"
         static let missed = "missed"
+        static let battery = ["battery-own", "battery-rund", "battery-quer"]
         /// Alles, was nur bei laufender Überwachung kommen darf
-        static let monitoring = allOffline + [stalled, online, unstable, paused, microphone, wifi, wifiBack, missed]
+        static let monitoring = allOffline + [stalled, online, unstable, paused, microphone, wifi, wifiBack, missed] + battery
     }
 
     let name: String
@@ -183,7 +206,7 @@ final class DeviceNotifier {
     }
 
     func sound(name: String, title: String, db: Double, date: Date) {
-        let c = content("Geräusch: \(title)", "\(Int(db.rounded())) dB um \(date.formatted(date: .omitted, time: .shortened)). Tippe zum Mithören.")
+        let c = content("Geräusch: \(title)", "\(Int(db.rounded())) dB um \(date.formatted(date: .omitted, time: .shortened)). Tippe, um live mitzuhören.")
         c.interruptionLevel = .active
         c.threadIdentifier = "sound"
         c.userInfo = ["listen": name, "device": name]
@@ -242,7 +265,8 @@ final class DeviceNotifier {
     private func offlineContent(_ title: String) -> UNMutableNotificationContent {
         content("Keine Verbindung: \(title)", offlineBluetooth
             ? "Über Bluetooth ist das Babyphone nicht zu erreichen. Geh näher heran oder öffne die App."
-            : "Das Babyphone ist nicht erreichbar. Prüfe Strom und WLAN.")
+            : "Das Babyphone ist nicht erreichbar. Prüfe Strom und WLAN"
+                + (Babyphone.hasDisplay(name) ? " und ob es auf „Babyphone“ steht. Als Elternstation überwacht es nicht." : "."))
     }
 
     /// Beim Öffnen der App, bei neuer Verbindung, bei „Überwachung pausiert“ und beim Beenden der Überwachung
@@ -272,6 +296,20 @@ final class DeviceNotifier {
         add(UNNotificationRequest(
             identifier: ID.wifiBack,
             content: content("Wieder im WLAN: \(title)", "Die Überwachung läuft weiter."),
+            trigger: nil))
+    }
+
+    /// `stage`: 1 fast leer, 2 ans Ladegerät. 0 nimmt die Warnung wieder weg.
+    func battery(_ battery: DeviceBattery, title: String, stage: Int) {
+        let id = battery.id == "own" ? "battery-own" : "battery-\(battery.kind)"
+        guard stage > 0 else { return remove([id]) }
+        // Kurz, sonst schneidet iOS den Titel ab
+        let device = battery.id == "own" ? title : battery.kind == "quer" ? "T-Display" : "rundes Display"
+        add(UNNotificationRequest(
+            identifier: id,
+            content: stage == 1
+                ? content("Akku fast leer: \(device)", "Noch \(battery.pct) %. Denk bald ans Ladegerät.")
+                : content("Jetzt laden: \(device)", "Nur noch \(battery.pct) %. Häng das Gerät ans Ladegerät, sonst geht es bald aus."),
             trigger: nil))
     }
 

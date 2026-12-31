@@ -89,6 +89,8 @@ struct Headline: View {
 struct Page<Art: View, Content: View, Actions: View>: View {
     var sky: Color
     var ink: Color = .white
+    /// Für Seiten mit Textfeld: iOS schiebt nur die Textzeile über die Tastatur. Mit diesem Abstand passt auch der Rand des Feldes darüber.
+    var fieldMargin: CGFloat = 0
     @ViewBuilder var art: Art
     @ViewBuilder var content: Content
     @ViewBuilder var actions: Actions
@@ -103,6 +105,7 @@ struct Page<Art: View, Content: View, Actions: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .safeAreaPadding(.bottom, fieldMargin)
             VStack(spacing: 6) { actions }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
@@ -185,17 +188,21 @@ extension Int {
     }
 }
 
-/// Apps dürfen gespeicherte WLAN-Passwörter nicht selbst lesen. Kopieren in „Passwörter“ und hier einfügen geht ohne Tippfehler. iOS beschriftet den Knopf selbst.
+/// Apps dürfen gespeicherte WLAN-Passwörter nicht selbst lesen. Ob die Liste hinter dem Schlüssel über der Tastatur auch WLANs zeigt, sagt Apple nicht.
+/// Kopieren in „Passwörter“ und hier einfügen geht ohne Tippfehler. iOS beschriftet den Knopf selbst.
 struct PastePassword: View {
     @Binding var password: String
 
-    static let hint = "Kennt dein iPhone das WLAN schon? Öffne die App „Passwörter“, tippe auf „WLAN“ und das Netz, kopiere das Passwort und tippe hier auf „Einsetzen“."
-
     var body: some View {
-        PasteButton(payloadType: String.self) { texts in
-            guard let text = texts.first?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
-            Task { @MainActor in password = text }
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Aus der App „Passwörter“ holen").bold()
+            Text("1. Öffne die App „Passwörter“ und tippe auf „WLAN“.\n2. Tippe auf dein WLAN und kopiere das Passwort.\n3. Komm hierher zurück und tippe auf „Einsetzen“.")
+                .fixedSize(horizontal: false, vertical: true)
+            PasteButton(payloadType: String.self) { texts in
+                guard let text = texts.first?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
+                Task { @MainActor in password = text }
+            }
+            .buttonBorderShape(.capsule)
         }
-        .buttonBorderShape(.capsule)
     }
 }

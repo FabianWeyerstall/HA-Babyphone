@@ -1,0 +1,8 @@
+# =====================================================================
+#  Zusatz: ein Bild je Babyphone
+#
+#  Hintergrund auf dem runden Display und Profilbild in Home Assistant. Mit dem Paket Verbindung trägt man es in der App
+#  ein, mit home-assistant-bild.yaml in Home Assistant. Es liegt im Babyphone, nicht im Internet.
+# =====================================================================
+bild:
+  id: bild_speicher

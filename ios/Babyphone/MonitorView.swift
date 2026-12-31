@@ -3,6 +3,8 @@ import SwiftUI
 /// Wie es gerade steht. Bestimmt Farben und Worte der Hauptseite.
 enum Mood: Equatable {
     case calm, sound, listening, searching, lost, mic, off
+    /// Das Gerät ist gerade Elternstation und nimmt keine Verbindung an
+    case parent
 
     struct Look {
         let sky: Color, ink: Color, moon: Color, back: Color, front: Color, button: Color, buttonInk: Color
@@ -18,11 +20,19 @@ enum Mood: Equatable {
         case .sound: Look(sky: .alarm, ink: .ink, moon: .butter, back: .alarmHill, front: .ink, button: .butter, buttonInk: .ink, ground: .white)
         case .listening: Look(sky: .hill, ink: .white, moon: .butter, back: Color(rgb: 0x2F3987), front: .night, button: .white, buttonInk: .ink, ground: .white)
         case .lost, .mic: Look(sky: .danger, ink: .white, moon: .clear, back: Color(rgb: 0xA31A23), front: Color(rgb: 0x8A121B), button: .white, buttonInk: Color(rgb: 0x8A121B), ground: .white)
-        case .off: Look(sky: .dark, ink: .muted, moon: .farHill, back: Color(rgb: 0x11152F), front: .night, button: .butter, buttonInk: .ink, ground: .white)
+        case .off, .parent: Look(sky: .dark, ink: .muted, moon: .farHill, back: Color(rgb: 0x11152F), front: .night, button: .butter, buttonInk: .ink, ground: .white)
         }
     }
 
-    var isFlat: Bool { [.lost, .mic, .off, .searching].contains(self) }
+    var isFlat: Bool { [.lost, .mic, .off, .searching, .parent].contains(self) }
+}
+
+/// Hält Hinweise lesbar, wenn sie über Mond oder Hügel liegen
+private struct NoteCard: ViewModifier {
+    let sky: Color
+    func body(content: Content) -> some View {
+        content.padding(14).background(sky.opacity(0.94), in: .rect(cornerRadius: 18))
+    }
 }
 
 struct MonitorView: View {
@@ -37,6 +47,7 @@ struct MonitorView: View {
     @State private var showSettings = false
     @State private var askOff = false
     @State private var showDevices = false
+    @State private var showProbe = false
     @State private var notificationsAllowed = true
 
     var body: some View {
@@ -66,23 +77,36 @@ struct MonitorView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView {
                 showSettings = false
-                // Erst schließen lassen, dann das nächste Blatt zeigen
-                Task {
-                    try? await Task.sleep(for: .milliseconds(600))
-                    openSetup()
-                }
+                addAfterSheet()
             }
         }
         .sheet(isPresented: $askOff) { OffSheet() }
-        .sheet(isPresented: $showDevices) { DevicesView() }
+        .sheet(isPresented: $showProbe) {
+            ProbePage(skip: "Schließen") { showProbe = false }.environment(\.colorScheme, .dark)
+        }
+        .task(id: phase == .active && !monitor.running.isEmpty) {
+            guard phase == .active, !monitor.running.isEmpty else { return }
+            monitor.ringer.restart()
+            while !Task.isCancelled {
+                monitor.ringer.check(isListening: monitor.isListening)
+                try? await Task.sleep(for: .seconds(monitor.isDimmed ? 30 : 3))
+            }
+        }
+        .sheet(isPresented: $showDevices) {
+            DevicesView {
+                showDevices = false
+                addAfterSheet()
+            }
+        }
         // Nach dem Tippen auf eine Mitteilung gehört das offene Blatt noch zum vorigen Babyphone
         .onChange(of: monitor.selectedName) {
             showHistory = false
-            showSettings = false
+            if !monitor.keepsSettings { showSettings = false }
             askOff = false
             showDevices = false
+            showProbe = false
         }
-        .onChange(of: showHistory || showSettings || askOff || showDevices, initial: true) { _, open in monitor.hasSheet = open }
+        .onChange(of: showHistory || showSettings || askOff || showDevices || showProbe, initial: true) { _, open in monitor.hasSheet = open }
         // Auch beim Zurückkommen aus den iOS-Einstellungen neu prüfen
         .task(id: "\(monitor.link) \(phase)") { notificationsAllowed = await Notifier.shared.isAllowed() }
         #if DEBUG
@@ -98,8 +122,17 @@ struct MonitorView: View {
         #endif
     }
 
+    /// Erst schließen lassen, dann das nächste Blatt zeigen
+    private func addAfterSheet() {
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            openSetup()
+        }
+    }
+
     private func mood(at now: Date) -> Mood {
-        switch monitor.link {
+        if monitor.link == .off, monitor.shownStation != nil { return .parent }
+        return switch monitor.link {
         case .off: .off
         case .searching: .searching
         case .lost: .lost
@@ -151,9 +184,10 @@ struct MonitorView: View {
 
     private func topBar(_ look: Mood.Look) -> some View {
         HStack(spacing: 8) {
-            if monitor.devices.count > 1 {
+            if !monitor.devices.isEmpty {
                 Button { showDevices = true } label: {
                     HStack(spacing: 7) {
+                        if let image = monitor.portrait { Portrait(image: image).padding(.trailing, 3) }
                         Text(name)
                         Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold))
                     }
@@ -161,7 +195,7 @@ struct MonitorView: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Babyphone wählen")
+                .accessibilityLabel("Babyphone wählen oder hinzufügen")
                 .accessibilityValue(name)
             } else {
                 Text(name)
@@ -202,6 +236,7 @@ struct MonitorView: View {
         case .lost: "Keine Verbindung"
         case .mic: "Mikrofon ohne Ton"
         case .off: "Überwachung aus"
+        case .parent: "Elternstation"
         }
     }
 
@@ -215,7 +250,12 @@ struct MonitorView: View {
         case .searching: return "Das dauert meist nur wenige Sekunden."
         case .lost:
             let since = monitor.lostSince.map { "Seit \($0.clock) Uhr kommt nichts an. " } ?? ""
+            if let station = monitor.shownStation {
+                return since + "„\(name)“ hört wohl als Elternstation bei „\(station.babyTitle)“ zu. Dann überwacht es nicht, und die App kann sich nicht verbinden."
+            }
             return since + "Die App sucht weiter."
+        case .parent:
+            return "„\(name)“ hört gerade bei „\(monitor.shownStation?.babyTitle ?? "einem Babyphone")“ zu. Sein Mikrofon ist aus, deshalb kann sich die App nicht mit ihm verbinden."
         case .mic: return "Das Babyphone ist da, hört aber nichts. Steck es einmal neu ein."
         case .off:
             return "„\(name)“ meldet sich auf diesem iPhone gerade nicht."
@@ -224,7 +264,7 @@ struct MonitorView: View {
     }
 
     private func status(_ mood: Mood, now: Date) -> some View {
-        Headline(title: title(mood), text: text(mood, now: now), size: mood == .off ? 48 : 58)
+        Headline(title: title(mood), text: text(mood, now: now), size: mood == .off || mood == .parent ? 48 : 58)
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits([.isHeader, .updatesFrequently])
             .accessibilityLabel("\(name): \(title(mood)). \(text(mood, now: now))")
@@ -237,10 +277,23 @@ struct MonitorView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Steckt das Babyphone noch im Strom?")
                 Text("Ist das WLAN zu Hause an?")
+                if Babyphone.hasDisplay(monitor.device?.name ?? ""), monitor.shownStation == nil { Text("Ist es auf „Elternstation“ gestellt? Dann nimmt es keine Verbindung an.") }
             }
             .font(.app(18, bold: true))
         }
         if !typeSize.isAccessibilitySize { micWarning(mood) }
+        if mood == .parent || mood == .lost && monitor.shownStation != nil {
+            Text("Soll es selbst überwachen, stell es am Gerät auf „Babyphone“ um.")
+                .font(.app(17))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        ForEach(monitor.batteryNotes) { note in
+            Label(note.text, systemImage: note.battery.symbol)
+                .font(.app(17, bold: note.battery.isLow || note.battery.isMissing))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(note.text)
+        }
         if let hint = monitor.wifiHint {
             Button(action: openSetup) {
                 Label(hint, systemImage: monitor.wifiIsOutage ? "exclamationmark.triangle.fill" : "wifi.slash")
@@ -265,7 +318,32 @@ struct MonitorView: View {
                     .underline()
                     .frame(minHeight: 44)
             }
+            .modifier(NoteCard(sky: look.sky))
         }
+        if mood != .off, mood != .parent, let hint = ringerHint(mood) {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(hint, systemImage: monitor.ringer.isSilent ? "bell.slash.fill" : "speaker.wave.1.fill")
+                    .font(.app(17, bold: true))
+                    .fixedSize(horizontal: false, vertical: true)
+                if mood != .listening {
+                    Button("Probealarm") { showProbe = true }
+                        .font(.app(17, bold: true))
+                        .underline()
+                        .frame(minHeight: 44)
+                }
+            }
+            .modifier(NoteCard(sky: look.sky))
+        }
+    }
+
+    /// Lautlos oder zu leise. Beim Mithören kommt der Ton auch lautlos, da zählt nur die Lautstärke.
+    private func ringerHint(_ mood: Mood) -> String? {
+        let percent = Int(((monitor.ringer.volume ?? 1) * 100).rounded())
+        if mood == .listening {
+            return monitor.ringer.isQuiet ? "Das iPhone ist sehr leise (\(percent) %). Mach es lauter, sonst hörst du kaum etwas." : nil
+        }
+        if monitor.ringer.isSilent { return "Dein iPhone steht auf lautlos. Bei einem Geräusch bleibt es stumm." }
+        return monitor.ringer.isQuiet ? "Das iPhone ist sehr leise (\(percent) %). Mitteilungen können eine eigene Lautstärke haben. Prüf sie mit dem Probealarm." : nil
     }
 
     @ViewBuilder private func micWarning(_ mood: Mood) -> some View {
@@ -285,7 +363,10 @@ struct MonitorView: View {
             HStack(spacing: 10) {
                 Button(action: { main(mood) }) { Text(action(mood)).lineLimit(1).minimumScaleFactor(0.6) }
                     .buttonStyle(BigButtonStyle(fill: look.button, ink: look.buttonInk))
-                if mood != .off {
+                if mood == .parent {
+                    // Steht es schon wieder auf Babyphone, weiß das die App erst mit der ersten Verbindung
+                    RoundButton(name: "Überwachung starten", symbol: "power", ink: look.ground, size: 64) { monitor.start() }
+                } else if mood != .off {
                     RoundButton(name: "Überwachung beenden", symbol: "power", ink: look.ground, size: 64) { askOff = true }
                 }
             }
@@ -299,16 +380,18 @@ struct MonitorView: View {
 
     private func action(_ mood: Mood) -> String {
         switch mood {
-        case .listening: "Mithören beenden"
+        case .listening: "Live mithören beenden"
         case .lost: "WLAN neu einrichten"
         case .off: "Überwachung starten"
-        default: "Mithören"
+        case .parent: "„\(monitor.shownStation?.babyTitle ?? "Babyphone")“ zeigen"
+        default: "Live mithören"
         }
     }
 
     private func main(_ mood: Mood) {
         switch mood {
         case .off: monitor.start()
+        case .parent: if let baby = monitor.shownStation?.babyName { monitor.select(baby) }
         case .lost: openSetup()
         case .listening: monitor.setListening(false)
         default: monitor.setListening(true)
@@ -508,6 +591,7 @@ struct DimView: View {
                             Moon().fill(Color.butter).frame(width: 44, height: 44)
                             Text(context.date.clock).font(.app(54, bold: true))
                             Text(title).font(.app(20))
+                            if monitor.ringer.isSilent { Label("iPhone ist lautlos", systemImage: "bell.slash.fill").font(.app(18, bold: true)) }
                             Text("Display bleibt an. Antippen macht hell.").font(.app(16))
                         }
                         .multilineTextAlignment(.center)

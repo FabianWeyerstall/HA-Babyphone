@@ -1,0 +1,49 @@
+# =====================================================================
+#  Zusatz zum Paket Home Assistant: das Bild des Babyphones, braucht bild.yaml
+#
+#  Die Aktionen benutzt die Integration HA-Babyphone. Von Hand sind sie nicht gedacht: Das Bild kommt in Stücken zu
+#  3072 Bytes als Base64, alle mit derselben Prüfsumme (CRC-32 des ganzen Bildes, 8 Hexzeichen).
+# =====================================================================
+bild:
+  on_change:
+    - component.update: bild_kennung
+
+api:
+  actions:
+    - action: bild_senden
+      variables:
+        pruefsumme: string
+        teil: int
+        teile: int
+        daten: string
+      then:
+        - lambda: id(bild_ok) = id(bild_speicher).receive(pruefsumme, teil, teile, daten);
+        - api.respond:
+            success: !lambda return id(bild_ok);
+            error_message: "Das Bild wurde nicht gespeichert."
+    - action: bild_lesen
+      variables:
+        teil: int
+      then:
+        - api.respond:
+            data: !lambda |-
+              root["bild"] = id(bild_speicher).name();
+              root["teile"] = id(bild_speicher).parts();
+              root["daten"] = id(bild_speicher).send(teil);
+    - action: bild_loeschen
+      then:
+        - lambda: id(bild_speicher).store().forget();
+
+globals:
+  - id: bild_ok
+    type: bool
+
+# Daran merkt Home Assistant, dass es ein neues Bild gibt, auch wenn es aus der App kam
+text_sensor:
+  - platform: template
+    id: bild_kennung
+    name: "Bild"
+    icon: mdi:image
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: return id(bild_speicher).name();

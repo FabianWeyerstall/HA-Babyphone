@@ -1,0 +1,8 @@
+# =====================================================================
+#  Weg: Extras fürs iPhone, zusätzlich zu verbindung.yaml
+#
+#  Nach dem Einstecken meldet sich das Babyphone als iBeacon. Damit zeigt iOS die Mitteilung, auch wenn die App
+#  nicht läuft. Alles andere an der App steckt in ios/ und braucht in der Firmware nur die Verbindung.
+# =====================================================================
+babyphone:
+  iphone_beacon: true

@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Observation
+import UIKit
 
 /// Alles, was zu EINEM Babyphone gehört: Verbindung über WLAN und Bluetooth, Meldungen, Ausfälle, Verlauf.
 /// Was die ganze App betrifft (Auswahl, Mithören, Hintergrund), steht in `Monitor`.
@@ -15,6 +16,7 @@ final class Watch {
     private(set) var link: Link = .off {
         didSet {
             if link == .connected { dimKnowsLost = false } else if wifiState != nil { wifiState = nil }
+            if link != .connected, !batteries.isEmpty { batteries = [] }  // beim Verbinden kommen sie neu
             app.updateScan()
         }
     }
@@ -25,6 +27,17 @@ final class Watch {
     private(set) var gate = false
     /// Das Babyphone ist erreichbar, aber sein Mikrofon liefert nichts
     private(set) var micFailed = false
+    /// Akkus der Elternstationen und des Babyphones selbst. Leer bei Firmware vor 4.7.0.
+    private(set) var batteries: [DeviceBattery] = []
+    /// Bild des Babyphones, aus der Kopie auf dem iPhone
+    private(set) var portrait: UIImage?
+    @ObservationIgnored private var portraitTask: Task<Void, Never>?
+    /// Klappt das Laden nicht, nicht bei jeder Pegelzeile neu versuchen
+    @ObservationIgnored private var portraitTried = Date.distantPast
+    /// Wovor schon gewarnt wurde, je Gerät. Gespeichert: iOS kann die App jederzeit neu starten.
+    @ObservationIgnored private var batteryStages: [String: Int] {
+        didSet { store.set(batteryStages, "batteryStages") }
+    }
     private(set) var history: [HistoryEntry]
     var problem: String?
     private(set) var searchingSince: Date?
@@ -134,6 +147,8 @@ final class Watch {
         outageLogged = store.bool("outageLogged")
         wifiOutageKnown = store.bool("wifiOutageKnown")
         wifiWarned = store.bool("wifiWarned")
+        batteryStages = store.value("batteryStages") ?? [:]
+        portrait = store.picture.flatMap(UIImage.init)
         boot = store.value("boot") ?? ""
         lastEventID = store.value("lastEvent") ?? 0
         lastSound = history.first { $0.kind == .sound }
@@ -196,6 +211,7 @@ final class Watch {
 
     /// Eine Zeile für die Auswahl, immer mit Worten und nie nur als Farbe
     func status(at now: Date) -> Status {
+        if !isRunning, let station = app.station(name) { return Status(kind: .off, text: "Elternstation von „\(station.babyTitle)“") }
         if isRunning, isPaused { return Status(kind: .paused, text: "Überwachung pausiert") }
         switch link {
         case .off: return Status(kind: .off, text: app.isSeen(name, at: now) ? "Überwachung aus, eingeschaltet" : "Überwachung aus")
@@ -383,6 +399,7 @@ final class Watch {
         outageLogged = false
         wifiOutageKnown = false
         wifiWarned = false
+        batteryStages = [:]
         night.save()
         notifier.clearMonitoring()
     }
@@ -392,6 +409,7 @@ final class Watch {
         stop()
         LiveLink.forget(name)
         night.delete()
+        portraitTask?.cancel()
         store.removeAll()
     }
 
@@ -428,17 +446,24 @@ final class Watch {
         }
     }
 
-    /// Reihenfolge: gefunden im WLAN, letzte Adresse im WLAN, letzte Adresse über einen anderen Weg (z. B. VPN nach Hause)
+    /// Zuerst: gefunden im WLAN, dann die letzte Adresse im WLAN
     private func routes(for device: Babyphone) -> [Route] {
         var list: [Route] = []
         if let e = discovery.endpoints[device.name] { list.append(Route(endpoint: e, wifiOnly: true)) }
-        if let host = device.lastHost {
-            let e = NWEndpoint.hostPort(host: .init(host), port: .init(rawValue: BabyphoneIDs.port)!)
-            list.append(Route(endpoint: e, wifiOnly: true))
-            list.append(Route(endpoint: e, wifiOnly: false))
-        }
+        if let host = device.lastHost { list.append(Route(host: host, wifiOnly: true)) }
         return list
     }
+
+    /// Hat das nicht geklappt: letzte Adresse über einen anderen Weg (z. B. VPN nach Hause), frühere Adressen (anderer Ort)
+    /// und der Gerätename. Manche Router lassen die Suche nicht von einem WLAN ins andere, einzelne Adressen aber schon.
+    private func otherRoutes(for device: Babyphone) -> [Route] {
+        let older = device.olderHosts ?? []
+        return [device.lastHost].compactMap(\.self).map { Route(host: $0, wifiOnly: false) }
+            + older.map { Route(host: $0, wifiOnly: true) } + older.map { Route(host: $0, wifiOnly: false) }
+            + [Route(host: device.name + ".local", wifiOnly: true)]
+    }
+    /// Antwortete zuletzt, war aber nicht das Babyphone. Eine Runde auslassen, sonst käme es den anderen immer zuvor.
+    @ObservationIgnored private var wrongTurn: NWEndpoint?
 
     private func connectOnce() async {
         guard let device else { return }
@@ -453,9 +478,23 @@ final class Watch {
         for _ in 0..<15 where discovery.endpoints[device.name] == nil {
             try? await Task.sleep(for: .milliseconds(100))
         }
-        let candidates = routes(for: device)
+        var candidates = routes(for: device)
+        let known = candidates.count
         failedTries += 1
-        for candidate in candidates {
+        var next = 0
+        while next <= known {
+            if next == known {
+                // Alle übrigen gleichzeitig fragen. Nacheinander dauerte jede tote Adresse 5 Sekunden.
+                guard let found = await Route.firstAnswering(otherRoutes(for: device).filter { $0.endpoint != wrongTurn }) else {
+                    wrongTurn = nil
+                    if !Task.isCancelled { linkLog.add("Meldungen, frühere Adressen" + app.logTag(name), "keine Antwort beim Verbinden", inBackground: inBackground) }
+                    break
+                }
+                candidates.append(found)
+                wrongTurn = found.endpoint
+            }
+            let candidate = candidates[next]
+            next += 1
             guard !Task.isCancelled, !skipsWifi else { return }
             let http = HTTPStream(route: candidate)
             defer { http.close() }
@@ -465,6 +504,7 @@ final class Watch {
                 let stream = try await http.open(path: "/events?app=\(Storage.appID)", key: key)
                 try Task.checkCancellation()
                 opened = Date()
+                wrongTurn = nil
                 wifiStream = http
                 try await read(stream, http: http, route: candidate, device: device)
             } catch {
@@ -474,7 +514,11 @@ final class Watch {
             let byApp = Task.isCancelled || opened != nil && wifiStream !== http
             linkLog.add("Meldungen, \(candidate.label)" + app.logTag(name), byApp ? "von der App beendet" : http.reason(failure, silence: 6),
                         since: opened, inBackground: inBackground)
-            if !Task.isCancelled, let error = failure as? LinkError, error.isRejected {
+            if !Task.isCancelled, let error = failure as? LinkError, error.isRejected, let host = candidate.host,
+               device.olderHosts?.contains(host) == true {
+                // Dort wohnt jetzt ein anderes Babyphone. Mit dem eigenen Schlüssel ist alles in Ordnung.
+                app.forget(olderHost: host, for: name)
+            } else if !Task.isCancelled, let error = failure as? LinkError, error.isRejected {
                 problem = error.errorDescription
                 try? await Task.sleep(for: .seconds(15))  // nicht in die Sperre des Babyphones laufen
             }
@@ -667,12 +711,17 @@ final class Watch {
             }
             if let new = e.gate, new != gate { gate = new }
             if let on = e.ble { app.remember(bluetooth: on, for: name) }
+            // Über Bluetooth erfährt die App die Adresse auch dann, wenn sie das Babyphone im WLAN nicht findet
+            if http == nil, let ip = e.ip { app.remember(host: ip, for: name) }
             updateWifi(e.wifi.map(WifiState.init(line:)), title: device.title)
+            updatePortrait(version: e.pic)
             updateMic(failed: e.mic.map { $0 != "ok" } ?? false, title: device.title)
             // Während am Regler gezogen wird, nicht auf den alten Wert zurückspringen
             if pendingThreshold.map({ Date().timeIntervalSince($0) > 2 }) ?? true {
                 if let new = e.threshold, new != threshold { threshold = new }
             }
+        case "battery":
+            updateBatteries(e.list ?? [], title: device.title)
         case "busy":
             if let range { return range.busy() }
             if isListening { app.listeningRefused() }
@@ -724,6 +773,36 @@ final class Watch {
         }
     }
 
+    /// Holt das Bild, wenn es im Babyphone ein anderes ist als hier
+    private func updatePortrait(version: String?) {
+        guard let version, version != store.value("pictureVersion") else { return }
+        if version.isEmpty { return keepPortrait(nil, version: "") }
+        guard route != nil, !inBackground, portraitTask == nil, Date().timeIntervalSince(portraitTried) > 20 else { return }  // über Bluetooth gibt es keine Bilder
+        portraitTried = Date()
+        portraitTask = Task {
+            defer { portraitTask = nil }
+            guard let jpeg = try? await picture(), UIImage(data: jpeg) != nil, !Task.isCancelled else { return }
+            keepPortrait(jpeg, version: version)
+        }
+    }
+
+    /// `version` nil: selbst gerade geändert. Die neue Prüfsumme nennt das Babyphone gleich.
+    private func keepPortrait(_ jpeg: Data?, version: String?) {
+        store.picture = jpeg
+        store.set(version, "pictureVersion")
+        portrait = jpeg.flatMap(UIImage.init)
+    }
+
+    private func updateBatteries(_ new: [DeviceBattery], title: String) {
+        if new != batteries { batteries = new }
+        for battery in new {
+            let old = batteryStages[battery.id] ?? 0, stage = battery.stage(after: old)
+            guard stage != old else { continue }
+            batteryStages[battery.id] = stage
+            notifier.battery(battery, title: title, stage: stage)
+        }
+    }
+
     private func updateMic(failed: Bool, title: String) {
         guard failed != micFailed else { return }
         micFailed = failed
@@ -770,8 +849,12 @@ final class Watch {
     // MARK: Einstellungen im Babyphone
 
     private func call(_ method: String, _ path: String, body: String = "") async throws -> Data {
+        try await call(method, path, body: Data(body.utf8))
+    }
+
+    private func call(_ method: String, _ path: String, body: Data) async throws -> Data {
         guard let route, let device, let key = Storage.key(for: device.name) else { throw LinkError.closed }
-        return try await HTTPStream.request(method, path, key: key, body: Data(body.utf8), route: route)
+        return try await HTTPStream.request(method, path, key: key, body: body, route: route)
     }
 
     /// Dieselbe Einstellung über den Weg, der gerade steht
@@ -828,8 +911,48 @@ final class Watch {
         _ = try await call("POST", "/wifi", body: "\(ssid)\n\(password)")
     }
 
+    /// Startet die Suche nur. Fertig ist sie, wenn wifiList().scan steigt.
+    func scanWifi() async throws {
+        _ = try await call("POST", "/wifi/scan")
+    }
+
     func removeWifi(_ ssid: String) async throws {
         _ = try await call("POST", "/wifi/delete", body: ssid)
+    }
+
+    // WireGuard, nur über WLAN und nur mit der Firmware dafür (sonst 404)
+    func tunnelStatus() async throws -> TunnelStatus {
+        try JSONDecoder().decode(TunnelStatus.self, from: try await call("GET", "/wireguard"))
+    }
+
+    func setTunnel(config: String) async throws {
+        _ = try await call("POST", "/wireguard", body: config)
+    }
+
+    func setTunnel(_ on: Bool) async throws {
+        _ = try await call("POST", on ? "/wireguard/on" : "/wireguard/off")
+    }
+
+    /// WLANs, in denen der Tunnel aus bleibt. Ersetzt die ganze Liste.
+    func setTunnelHomes(_ names: [String]) async throws {
+        _ = try await call("POST", "/wireguard/home", body: names.joined(separator: "\n"))
+    }
+
+    func removeTunnel() async throws {
+        _ = try await call("POST", "/wireguard/delete")
+    }
+
+    // Bild, nur über WLAN und nur mit der Firmware dafür (sonst 404). Ohne Bild kommt nichts zurück.
+    func picture() async throws -> Data { try await call("GET", "/picture") }
+
+    func setPicture(_ jpeg: Data) async throws {
+        _ = try await call("POST", "/picture", body: jpeg)
+        keepPortrait(jpeg, version: nil)
+    }
+
+    func removePicture() async throws {
+        _ = try await call("POST", "/picture/delete")
+        keepPortrait(nil, version: nil)
     }
 
     @discardableResult

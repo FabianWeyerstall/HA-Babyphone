@@ -1,0 +1,228 @@
+# =====================================================================
+#  LilyGO T-Display S3 (ohne Touch): Elternstation mit zwei Tasten
+#
+#  Dieselbe Elternstation wie auf dem runden Display, nur mit anderer Oberfläche. Das Board hat weder
+#  Lautsprecher noch Mikrofon: Meldungen kommen als blinkendes Licht, mithören geht nicht. Die Seite
+#  "Reichweite" misst, ob Bluetooth an einem Ort reicht.
+#
+#  Als Babyphone läuft es nur mit einem Mikrofon INMP441:
+#    VDD -> 3V    GND -> GND    L/R -> GND    WS -> GPIO11    SCK -> GPIO12    SD -> GPIO13
+# =====================================================================
+substitutions:
+  name: tdisplay
+  friendly_name: T-Display
+  board: esp32s3
+  zuhoerer: "4"
+  nur_nach_einstecken: "false"    # 10 Minuten nach jedem Start koppelbar
+  bluetooth_verbindung: "true"
+  verstaerkung: "4"
+  pegel_abgleich: "111"
+  # Liegt das Board andersherum: 270 statt 90 und die beiden Tasten tauschen, koppeltaste dann knopf_oben
+  # (ignore_strapping_warning gehört immer zur Taste an GPIO0)
+  drehung: "90"
+  taste_oben: GPIO14
+  taste_unten: GPIO0
+  koppeltaste: knopf_unten        # die Taste an GPIO0 (BOOT), nur als Babyphone
+
+esphome:
+  on_boot:
+    priority: -100
+    then:
+      # Ohne Mikrofon darf der Datenpin nicht in der Luft hängen
+      - lambda: gpio_pulldown_en(GPIO_NUM_13);
+
+# Welche Wege dieses Gerät kann. Einen Weg abschalten: # vor die Zeile setzen und neu aufspielen.
+packages:
+  kern: !include packages/kern.yaml
+  # ESP zu ESP und ESP zu App. Die Elternstation braucht es immer.
+  verbindung: !include packages/verbindung.yaml
+  # zusätzlich fürs iPhone, braucht "verbindung"
+  iphone: !include packages/iphone.yaml
+  # ESP zu Home Assistant
+  home_assistant: !include packages/home-assistant.yaml
+  # WLANs auch in Home Assistant verwalten, braucht "verbindung" und "home_assistant"
+  home_assistant_wlan: !include packages/home-assistant-wlan.yaml
+  # Akkus der Elternstationen, braucht "verbindung" und "home_assistant"
+  home_assistant_akku: !include packages/home-assistant-akku.yaml
+  # sagt Home Assistant, ob es gerade Babyphone oder Elternstation ist
+  home_assistant_rolle: !include packages/home-assistant-rolle.yaml
+  # Bild je Babyphone: Hintergrund auf dem runden Display, Profilbild in Home Assistant
+  bild: !include packages/bild.yaml
+  home_assistant_bild: !include packages/home-assistant-bild.yaml
+  # Summer an GPIO2 und GND. Ohne Summer stört die Zeile nicht.
+  summer: !include packages/summer-aktiv.yaml
+
+esp32:
+  flash_size: 16MB
+  cpu_frequency: 240MHZ
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_SPIRAM_FETCH_INSTRUCTIONS: "y"
+      CONFIG_SPIRAM_RODATA: "y"
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+esp32_ble_tracker:
+  scan_parameters:
+    continuous: false             # gesucht wird nur, wenn das Babyphone fehlt (macht elternstation selbst)
+    active: true
+    interval: 200ms
+    window: 60ms
+
+time:
+  - platform: sntp
+    id: uhr
+    timezone: Europe/Berlin
+
+i2s_audio:
+  - id: i2s_mic
+    i2s_lrclk_pin: GPIO11
+    i2s_bclk_pin: GPIO12
+
+microphone:
+  - platform: i2s_audio
+    id: mic
+    i2s_audio_id: i2s_mic
+    i2s_din_pin: GPIO13
+    adc_type: external
+    pdm: false
+    channel: left
+    sample_rate: 16000
+    bits_per_sample: 32bit
+
+# --- Akku --------------------------------------------------------------
+# Das Board misst über einen Teiler 1:2 an GPIO4 die Versorgung: den Akku, oder am Ladegerät dessen Spannung (rund 4,7 V).
+# Dann zeigt das Display eine grüne Batterie mit Blitz statt der Prozente. Mehr dazu in elternstation/lipo.h.
+sensor:
+  - platform: adc
+    id: akku_spannung
+    pin: GPIO4
+    attenuation: 12db
+    samples: 16
+    update_interval: 5s
+    internal: true
+    filters:
+      - multiply: 2
+      - median:
+          window_size: 5
+          send_every: 2
+          send_first_at: 1
+    on_value:
+      - lambda: id(station).set_battery_voltage(x);
+      - component.update: akku
+  - platform: template
+    id: akku
+    name: "Akku"
+    unit_of_measurement: "%"
+    device_class: battery
+    state_class: measurement
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: never
+    lambda: "return id(station).battery() < 0 ? NAN : id(station).battery();"
+    filters:
+      - delta: 1
+
+# --- Display ---------------------------------------------------------
+spi:
+  id: bus
+  type: octal
+  clk_pin: GPIO8
+  data_pins: [GPIO39, GPIO40, GPIO41, GPIO42, GPIO45, GPIO46, GPIO47, GPIO48]
+
+display:
+  - platform: mipi_spi
+    id: anzeige
+    spi_id: bus
+    model: T-DISPLAY-S3
+
+output:
+  - platform: ledc
+    id: licht
+    pin: GPIO38
+    frequency: 1000Hz
+
+lvgl:
+  displays: [anzeige]
+  rotation: ${drehung}
+  buffer_size: 25%
+  pages:                           # leer: gezeichnet wird in components/elternstation/ui_quer.cpp
+    - id: seite
+      scrollable: false
+
+elternstation:
+  id: station
+  layout: quer
+  # Ausschalten: obere Taste 3 Sekunden halten, wieder ein: 2 Sekunden halten
+  power_button: ${taste_oben}
+  power_pin: GPIO15               # Strom für Display und Licht
+  # Der Bildschirm muss vorher selbst schlafen gehen, sonst zieht er im Aus weiter rund 6 mA statt zusammen 0,3 mA
+  # (github.com/Xinyuan-LilyGO/T-Display-S3/issues/289). Von Hand über die Pins, weil hier schon alles beendet ist.
+  on_power_off:
+    - lambda: |-
+        static const gpio_num_t DATA[8] = {GPIO_NUM_39, GPIO_NUM_40, GPIO_NUM_41, GPIO_NUM_42,
+                                           GPIO_NUM_45, GPIO_NUM_46, GPIO_NUM_47, GPIO_NUM_48};
+        const auto CS = GPIO_NUM_6, DC = GPIO_NUM_7, WR = GPIO_NUM_8;
+        auto output = [](gpio_num_t pin, int level) {
+          gpio_set_level(pin, level);
+          gpio_reset_pin(pin);
+          gpio_set_direction(pin, GPIO_MODE_OUTPUT);
+          gpio_set_level(pin, level);
+        };
+        output(CS, 1);
+        output(WR, 1);
+        output(DC, 0);  // Befehl
+        for (auto pin : DATA)
+          output(pin, 0);
+        auto command = [&](uint8_t value) {
+          gpio_set_level(CS, 0);
+          for (int i = 0; i < 8; i++)
+            gpio_set_level(DATA[i], (value >> i) & 1);
+          gpio_set_level(WR, 0);
+          delayMicroseconds(2);
+          gpio_set_level(WR, 1);
+          delayMicroseconds(2);
+          gpio_set_level(CS, 1);
+        };
+        command(0x28);  // Bild aus
+        delay(20);
+        command(0x10);  // schlafen
+        delay(120);
+  on_brightness:
+    - output.set_level:
+        id: licht
+        level: !lambda return x;
+
+binary_sensor:
+  - platform: gpio
+    id: knopf_oben
+    internal: true
+    pin:
+      number: ${taste_oben}
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    filters:
+      - delayed_on_off: 20ms
+    on_press:
+      - lambda: id(station).button_top(true);
+    on_release:
+      - lambda: id(station).button_top(false);
+  - platform: gpio
+    id: knopf_unten
+    internal: true
+    pin:
+      number: ${taste_unten}
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+      ignore_strapping_warning: true
+    filters:
+      - delayed_on_off: 20ms
+    on_press:
+      - lambda: id(station).button_bottom();

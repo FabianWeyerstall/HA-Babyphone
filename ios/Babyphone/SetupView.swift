@@ -31,6 +31,7 @@ struct SetupView: View {
     @State private var afterLive: Step = .wifi
     @State private var searchedFor = 0
     @FocusState private var fieldFocused: Bool
+    @State private var showPassword = false
 
     private var ble: BluetoothLink { monitor.bluetooth }
 
@@ -160,7 +161,9 @@ struct SetupView: View {
             } actions: { EmptyView() }
         } else if found.count == 1, let only = found.first {
             Page(sky: .hill) { hills } content: {
-                Headline(title: "Babyphone gefunden", text: known(only.name).map { "Es ist „\($0)“." } ?? "Es ist bereit. Tippe auf Verbinden, die App führt dich durch den Rest.")
+                Headline(title: "Babyphone gefunden", text: known(only.name).map { "Es ist „\($0)“, schon mit diesem iPhone gekoppelt. Tippe auf Verbinden, um sein WLAN zu ändern." }
+                    ?? "Es ist neu. Tippe auf Verbinden, die App führt dich durch den Rest.")
+                Text("Kennung: \(Self.mark(only.name))").font(.app(20, bold: true))
                 if let message { note(message) }
                 DeviceDrawing().frame(width: 190, height: 190).frame(maxWidth: .infinity).accessibilityHidden(true)
             } actions: {
@@ -173,8 +176,8 @@ struct SetupView: View {
                 if let message { note(message) }
                 VStack(spacing: 10) {
                     ForEach(found) { item in
-                        ChoiceRow(title: known(item.name) ?? "Babyphone \(item.name.split(separator: "-").last ?? "")",
-                                  detail: item.id == found.first?.id ? "Am nächsten" : nil, isOn: false) { connect(item) }
+                        ChoiceRow(title: known(item.name) ?? "Neu: \(Self.mark(item.name))",
+                                  detail: item.id == found.first?.id ? "Am nächsten" : known(item.name) == nil ? nil : Self.mark(item.name), isOn: false) { connect(item) }
                     }
                 }
             } actions: { EmptyView() }
@@ -190,6 +193,9 @@ struct SetupView: View {
             .padding(16)
             .background(.white.opacity(0.16), in: .rect(cornerRadius: 20))
     }
+
+    /// Das Ende des Gerätenamens, z. B. "a1b2c3". Displays zeigen es beim Koppeln an, und es steht in den Einstellungen.
+    private static func mark(_ name: String) -> String { String(name.split(separator: "-").last ?? "") }
 
     private func known(_ name: String) -> String? { monitor.devices.first { $0.name == name }?.title }
 
@@ -318,10 +324,16 @@ struct SetupView: View {
     }
 
     private var passwordPage: some View {
-        Page(sky: .hill) { Color.clear } content: {
-            Headline(title: manual ? "Anderes WLAN" : "Passwort für „\(ssid)“", text: "Es ist dasselbe Passwort wie auf deinem iPhone. Meist steht es auf dem Router.", size: 38)
+        Page(sky: .hill, fieldMargin: 28) { Color.clear } content: {
+            Headline(title: manual ? "Anderes WLAN" : "Passwort für „\(ssid)“", text: "Tippe es ein oder hole es aus der App „Passwörter“.", size: 38)
                 .padding(.trailing, 50)
             if let message { note(message) }
+            // Vor dem Feld: Darunter läge es hinter der Tastatur
+            PastePassword(password: $password)
+                .font(.app(17))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .background(.white.opacity(0.16), in: .rect(cornerRadius: 20))
             VStack(spacing: 12) {
                 if manual {
                     TextField("Name des WLANs", text: $ssid, prompt: Text("Name des WLANs").foregroundStyle(Color(rgb: 0x5B6190)))
@@ -329,23 +341,34 @@ struct SetupView: View {
                         .autocorrectionDisabled()
                         .modifier(FieldLook())
                 }
-                TextField("Passwort", text: $password, prompt: Text("Passwort").foregroundStyle(Color(rgb: 0x5B6190)))
+                // Verdecktes Feld: Daran erkennt iOS ein Passwort und zeigt über der Tastatur den Schlüssel zu „Passwörter“
+                HStack(spacing: 4) {
+                    Group {
+                        if showPassword {
+                            TextField("Passwort", text: $password, prompt: Text("Passwort").foregroundStyle(Color(rgb: 0x5B6190)))
+                        } else {
+                            SecureField("Passwort", text: $password, prompt: Text("Passwort").foregroundStyle(Color(rgb: 0x5B6190)))
+                        }
+                    }
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .textContentType(.password)
                     .focused($fieldFocused)
                     .submitLabel(.go)
                     .onSubmit { if canSend { sendWifi() } }
-                    .modifier(FieldLook())
+                    Button(showPassword ? "Passwort verbergen" : "Passwort zeigen", systemImage: showPassword ? "eye.slash" : "eye") { showPassword.toggle() }
+                        .labelStyle(.iconOnly)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .modifier(FieldLook())
             }
-            PastePassword(password: $password)
-            Text(PastePassword.hint).font(.app(16))
             if !password.isEmpty, password.count < 8 { Text("Ein WLAN-Passwort hat mindestens 8 Zeichen.").font(.app(16)) }
         } actions: {
             Button("Verbinden", action: sendWifi).buttonStyle(BigButtonStyle()).disabled(!canSend)
-            Button("Anderes WLAN wählen") { step = .wifi }.buttonStyle(QuietButtonStyle())
+            // Beim Tippen weg, sonst bleibt über der Tastatur zu wenig Platz für das Feld
+            if !fieldFocused { Button("Anderes WLAN wählen") { step = .wifi }.buttonStyle(QuietButtonStyle()) }
         }
-        .onAppear { fieldFocused = true }
     }
 
     private var canSend: Bool { !ssid.isEmpty && (password.isEmpty || password.count >= 8) }
@@ -406,9 +429,9 @@ struct SetupView: View {
                     : "Dann kommen keine Meldungen an. Lass das Display an.")
             } actions: {
                 Button("Los geht’s", action: finish).buttonStyle(BigButtonStyle())
-                if !Notifier.shared.locationAllowed {
+                if !Notifier.shared.presenceOn {
                     Button("Mitteilung, wenn ich es einstecke") {
-                        Notifier.shared.requestLocationPermission()
+                        Notifier.shared.setPresence(true)
                         finish()
                     }
                     .buttonStyle(QuietButtonStyle())

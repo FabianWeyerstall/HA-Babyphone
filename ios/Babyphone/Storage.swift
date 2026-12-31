@@ -60,13 +60,26 @@ struct DeviceStore {
     let name: String
     private static var defaults: UserDefaults { .standard }
     private static let keys = ["boot", "lastEvent", "startedAt", "lostSince", "outageLogged", "wifiOutageKnown", "wifiWarned",
-                               "offlineDue", "offlineShown", "offlineBluetooth", "paused", "history"]
+                               "offlineDue", "offlineShown", "offlineBluetooth", "paused", "history", "batteryStages", "pictureVersion"]
 
     func key(_ key: String) -> String { "\(key)@\(name)" }
     func value<T>(_ key: String) -> T? { Self.defaults.object(forKey: self.key(key)) as? T }
     func bool(_ key: String) -> Bool { value(key) ?? false }
     func set(_ value: Any?, _ key: String) { Self.defaults.set(value, forKey: self.key(key)) }
-    func removeAll() { for key in Self.keys { Self.defaults.removeObject(forKey: self.key(key)) } }
+    /// Kopie des Bildes, damit es auch ohne WLAN zu sehen ist
+    private var pictureFile: URL { .applicationSupportDirectory.appending(path: "bilder/\(name).jpg") }
+    var picture: Data? {
+        get { try? Data(contentsOf: pictureFile) }
+        nonmutating set {
+            guard let newValue else { return _ = try? FileManager.default.removeItem(at: pictureFile) }
+            try? FileManager.default.createDirectory(at: pictureFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? newValue.write(to: pictureFile, options: .atomic)
+        }
+    }
+    func removeAll() {
+        picture = nil
+        for key in Self.keys { Self.defaults.removeObject(forKey: self.key(key)) }
+    }
 
     /// Bis 4.0.6 gab es alles nur einmal. Es gehört dem Babyphone, das damals ausgewählt war.
     @MainActor static func migrate(to name: String?) {

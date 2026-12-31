@@ -1,0 +1,7 @@
+substitutions:
+  name: babyphone
+  friendly_name: Babyphone
+  api_schluessel: !secret babyphone_api_key
+
+packages:
+  babyphone: github://FabianWeyerstall/HA-Babyphone/firmware-komplett/babyphone-devkit-wireguard.yaml@main

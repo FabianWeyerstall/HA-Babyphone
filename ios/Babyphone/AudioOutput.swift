@@ -17,7 +17,7 @@ final class AudioOutput {
     private(set) var active = false
     private var starting = false
     /// Das Umschalten der Audiositzung kann dauern und soll die Oberfläche nicht blockieren
-    private static let sessionQueue = DispatchQueue(label: "babyphone.audio")
+    static let sessionQueue = DispatchQueue(label: "babyphone.audio")
 
     private var lastPlayed = Date.distantPast
     /// Kommt gerade wirklich hörbarer Ton aus dem iPhone?
