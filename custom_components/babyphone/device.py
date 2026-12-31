@@ -35,6 +35,21 @@ def esphome_entry(hass: HomeAssistant, device_id: str) -> ConfigEntry | None:
 
 
 @callback
+def displays(hass: HomeAssistant) -> dict[str, tuple[str, str]]:
+    """Geräte-ID und Name aller ESPHome-Geräte nach der Kennung, mit der ein Display seinen Akku meldet.
+
+    Das sind die letzten acht Stellen seiner Adresse im WLAN (app_number in der Firmware).
+    """
+    return {
+        mac.replace(":", "")[-8:].lower(): (device.id, device.name_by_user or device.name or "Elternstation")
+        for entry in hass.config_entries.async_entries("esphome")
+        for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+        for kind, mac in device.connections
+        if kind == dr.CONNECTION_NETWORK_MAC
+    }
+
+
+@callback
 def action(hass: HomeAssistant, device_id: str, name: str) -> str | None:
     """Name der ESPHome-Aktion, None wenn die Firmware sie nicht hat oder das Gerät noch nie verbunden war."""
     entry = esphome_entry(hass, device_id)

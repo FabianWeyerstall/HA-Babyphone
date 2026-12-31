@@ -8,6 +8,12 @@ CONF_PHONES = "phones"
 CONF_NOISE = "noise"
 CONF_FAULT = "fault"
 CONF_ACTIVE = "active"  # der Schalter Überwachung
+CONF_PARENT = "parent"  # zuletzt Elternstation, auch wenn das Gerät gerade weg ist
+
+CONF_WATCHES = "watches"  # zuletzt Babyphone, das eigene Mikrofon war also an
+
+PARENT = "Elternstation"  # Werte der Entität "Rolle", dazu gibt es "Nicht gewählt"
+BABY = "Babyphone"
 
 # Namen der Entitäten aus firmware/packages. Darüber findet die Integration sie am ESPHome-Gerät.
 NAMES = {
@@ -30,4 +36,6 @@ NAMES = {
     "vpn_home": "WireGuard in diesem WLAN aus",
     "picture": "Bild",
     "batteries": "Akkus",
+    "role": "Rolle",  # nur Geräte mit Display
+    "baby": "Gekoppelt mit",
 }
