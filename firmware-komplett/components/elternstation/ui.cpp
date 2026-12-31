@@ -473,8 +473,8 @@ void Ui::build_() {
       for (const auto &row : s.history()) {
         if (++n > 4)
           break;
-        static const uint32_t COLORS[] = {ORANGE, GREEN, PINK, PINK};
-        static const char *const NAMES[] = {"Geräusch", "Verbunden", "Getrennt", "Mikrofon aus"};
+        static const uint32_t COLORS[] = {ORANGE, GREEN, PINK, PINK, PINK, GREEN};
+        static const char *const NAMES[] = {"Geräusch", "Verbunden", "Getrennt", "Mikrofon aus", "Nicht gefunden", "Verbunden"};
         auto *t = this->text_in_(this->content_, &font_text_28, DIM, s.when(row.at_ms, this->now_).c_str());
         lv_obj_set_pos(t, 62, y + 14);
         this->box_(this->content_, 158, y + 26, 14, 14, COLORS[row.kind], 7);
@@ -588,7 +588,7 @@ void Ui::build_() {
           lv_obj_set_style_line_rounded(l, true, 0);
         }
       }
-      this->label_(156, 42, &font_bold_42, WHITE, mic ? "Mikrofon\nausgefallen" : "Keine\nVerbindung", 46);
+      this->label_(156, 42, &font_bold_42, WHITE, mic ? "Mikrofon\nausgefallen" : s.never_connected() ? "Kein\nBabyphone" : "Keine\nVerbindung", 46);
       this->l_sub_ = this->label_(262, 28, &font_text_28, WHITE, "");
       this->pill_(-1, 322, 220, 76, WHITE, 0xA3202B, nullptr, "Verstanden", A_CLOSE);
       break;
@@ -646,7 +646,7 @@ void Ui::refresh_(uint32_t now) {
       const Link link = s.link();
       const bool on = link == Link::CONNECTED;
       set_text(this->l_title_, !on ? "Suche ..." : !s.mic_ok() ? "Kein Mikrofon" : loud ? "Geräusch" : "Alles ruhig");
-      set_text(this->l_db_, on ? db + (s.baby_wifi_trouble() != nullptr ? " dB  ·  Babyphone ohne WLAN" : " dB") : link == Link::LOST ? "Babyphone nicht erreichbar" : "Babyphone");
+      set_text(this->l_db_, on ? db + (s.baby_wifi_trouble() != nullptr ? " dB  ·  Babyphone ohne WLAN" : " dB") : link == Link::LOST ? s.never_connected() ? "Kein Babyphone in der Nähe" : "Babyphone nicht erreichbar" : "Babyphone");
       break;
     }
     case View::BABY: {
@@ -681,6 +681,7 @@ void Ui::refresh_(uint32_t now) {
     case View::LOST: {
       const uint32_t minutes = (now - s.alarm_at()) / 60000;
       set_text(this->l_sub_, s.alarm() == Alarm::MIC ? "Babyphone neu einstecken"
+                             : s.never_connected()   ? "in der Nähe. Ist es an?"
                              : minutes < 1           ? "gerade abgerissen"
                              : minutes == 1          ? "seit 1 Minute"
                                                      : "seit " + std::to_string(minutes) + " Minuten");

@@ -11,7 +11,7 @@
 #  die Aktion "wireguard_einrichten" benutzen. Durch den Tunnel geht nur, was mit Home Assistant zu tun hat.
 # =====================================================================
 substitutions:
-  versie: "4.7.0-wireguard"
+  versie: "4.7.1-wireguard"
 
 # Nur Platzhalter, die ESPHome verlangt. Die Komponente tunnel ersetzt sie beim Start durch den gespeicherten Zugang,
 # und ohne Zugang bleibt WireGuard aus.

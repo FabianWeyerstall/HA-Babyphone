@@ -29,7 +29,7 @@ struct Settings {
 } __attribute__((packed));
 
 struct HistoryRow {
-  enum Kind : uint8_t { SOUND, ONLINE, OFFLINE, MIC } kind;
+  enum Kind : uint8_t { SOUND, ONLINE, OFFLINE, MIC, ABSENT, FOUND } kind;  // ABSENT: nach dem Start nie erreicht
   uint32_t at_ms;
   float db;
 };
@@ -206,6 +206,8 @@ class Station {
   /// Mithoeren an, Ton kommt an und ist nicht stumm gestellt
   bool is_hearing() const { return this->listening_ && this->settings_.volume > 0 && this->client_.is_hearing(); }
   void listen(bool on);
+  /// Nach dem Start oder Koppeln noch nie verbunden: Dann ist nichts abgerissen, es ist keines da
+  bool never_connected() const { return !this->client_.was_connected(); }
   const std::deque<HistoryRow> &history() const { return this->history_; }
   /// "21:46" oder "vor 3 Min."
   std::string when(uint32_t at_ms, uint32_t now);
@@ -257,6 +259,7 @@ class Station {
   uint32_t unheard_at_{0};
   float unheard_db_{0};
   bool lost_dismissed_{false};
+  bool absent_{false};
   bool mic_dismissed_{false};
   uint32_t dismissed_at_{0};
   babyphone::Battery told_battery_;

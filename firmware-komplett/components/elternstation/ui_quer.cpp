@@ -309,8 +309,8 @@ UiQuer::Screen UiQuer::describe_(Page page) {
       break;
     }
     case Page::HISTORY: {
-      static const uint32_t COLORS[] = {ORANGE, GREEN, PINK, PINK};
-      static const char *const NAMES[] = {"Geräusch", "Wieder da", "Getrennt", "Mikro aus"};
+      static const uint32_t COLORS[] = {ORANGE, GREEN, PINK, PINK, PINK, GREEN};
+      static const char *const NAMES[] = {"Geräusch", "Wieder da", "Getrennt", "Mikro aus", "Nicht da", "Verbunden"};
       p.look = Look::LIST;
       p.title = "Verlauf";
       p.bottom = "";
@@ -395,6 +395,9 @@ UiQuer::Screen UiQuer::describe_(Page page) {
       if (s.alarm() == Alarm::MIC) {
         p.big = "Mikrofon aus";
         p.text = "Neu einstecken";
+      } else if (s.never_connected()) {
+        p.big = "Kein Babyphone";
+        p.text = "in der Nähe";
       } else {
         const uint32_t since = (this->now_ - s.alarm_at()) / 60000;
         p.big = "Getrennt";
@@ -659,8 +662,10 @@ void UiQuer::build_(const Screen &p) {
           lv_obj_set_style_line_rounded(l, true, 0);
         }
       }
-      this->text_(this->root_, LEFT, 92, TEXT_WIDTH + 4, &font_bold_32, WHITE, p.big);
-      this->text_(this->root_, LEFT, 130, TEXT_WIDTH, &font_text_24, WHITE, p.text);
+      // Der laengere Titel geht ueber die ganze Breite und bleibt dafuer ueber dem Knopf
+      const bool absent = p.look == Look::NO_LINK && this->station_->never_connected();
+      this->text_(this->root_, LEFT, absent ? 78 : 92, absent ? 300 : TEXT_WIDTH + 4, &font_bold_32, WHITE, p.big);
+      this->text_(this->root_, LEFT, absent ? 118 : 130, TEXT_WIDTH, &font_text_24, WHITE, p.text);
       break;
     }
   }

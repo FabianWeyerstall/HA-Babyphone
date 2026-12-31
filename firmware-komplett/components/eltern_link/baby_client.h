@@ -102,6 +102,8 @@ class BabyClient {
   /// Empfang des Babyphones in seinem WLAN in dBm, 0 unbekannt (aeltere Firmware oder ohne WLAN)
   int8_t baby_rssi() const { return this->baby_rssi_.load(); }
   bool mic_ok() const { return this->mic_ok_.load(); }
+  /// Seit dem Start oder Koppeln schon einmal verbunden? Sonst ist es bei LOST nicht abgerissen, sondern nie da gewesen.
+  bool was_connected() const { return this->was_connected_.load(); }
   /// Seit wann das Babyphone nicht zu erreichen ist (millis())
   uint32_t lost_since() const { return this->last_line_ms_.load(); }
 
@@ -147,6 +149,7 @@ class BabyClient {
   std::atomic<float> chosen_threshold_{0};  // hier gewaehlt, vom Babyphone noch nicht bestaetigt; 0: keine
   std::atomic<uint32_t> chosen_at_{0};
   std::atomic<bool> sound_now_{false};
+  std::atomic<bool> was_connected_{false};
   std::atomic<bool> mic_ok_{true};
   std::atomic<BabyWifi> baby_wifi_{BabyWifi::OK};
   std::atomic<int8_t> baby_rssi_{0};

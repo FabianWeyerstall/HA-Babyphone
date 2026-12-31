@@ -170,6 +170,7 @@ void BabyClient::set_target(const std::string &name, const std::string &key, uin
     this->boot_.clear();
     this->last_id_ = 0;
   }
+  this->was_connected_ = false;
   this->mic_ok_ = true;
   this->baby_wifi_ = BabyWifi::OK;
   this->baby_rssi_ = 0;
@@ -486,6 +487,7 @@ void BabyClient::handle_line_(const std::string &line) {
   if (!json_field(line, "type", type))
     return;
   this->last_line_ms_ = millis();
+  this->was_connected_ = true;
 
   if (type == "hello") {
     // Nach einem Neustart zaehlt das Babyphone seine Meldungen wieder ab 1

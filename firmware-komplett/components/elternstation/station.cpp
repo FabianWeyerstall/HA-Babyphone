@@ -272,12 +272,14 @@ void Station::loop(uint32_t now) {
         }
         break;
       case BabyEvent::OFFLINE:
-        this->remember_(HistoryRow::OFFLINE, e.at_ms, 0);
+        this->absent_ = this->never_connected();
+        this->remember_(this->absent_ ? HistoryRow::ABSENT : HistoryRow::OFFLINE, e.at_ms, 0);
         this->lost_dismissed_ = false;
         this->raise_(Alarm::LOST, now, 0);
         break;
       case BabyEvent::ONLINE:
-        this->remember_(HistoryRow::ONLINE, e.at_ms, 0);
+        this->remember_(this->absent_ ? HistoryRow::FOUND : HistoryRow::ONLINE, e.at_ms, 0);
+        this->absent_ = false;
         this->lost_dismissed_ = false;
         if (this->alarm_ == Alarm::LOST)
           this->alarm_ = Alarm::NONE;
