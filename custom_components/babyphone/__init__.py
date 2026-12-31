@@ -23,7 +23,7 @@ from homeassistant.util.hass_dict import HassKey
 
 from .alarm import Alarm
 from .audio import Audio
-from .const import CONF_ACTIVE, CONF_DEVICE, CONF_FAULT, CONF_NOISE, CONF_PARENT, CONF_PHONES, DOMAIN, PANEL, PARENT
+from .const import BABY, CONF_ACTIVE, CONF_DEVICE, CONF_FAULT, CONF_NOISE, CONF_PARENT, CONF_PHONES, CONF_WATCHES, DOMAIN, PANEL, PARENT
 from .device import action, displays, entities, esphome_entry, nearby
 from .picture import Picture, forget
 from .push import notify_service
@@ -58,6 +58,12 @@ type BabyphoneEntry = ConfigEntry[Babyphone]
 def _name(hass: HomeAssistant, entry: ConfigEntry) -> str:
     device = dr.async_get(hass).async_get(entry.data[CONF_DEVICE])
     return (device.name_by_user or device.name or entry.title) if device else entry.title
+
+
+@callback
+def _is_parent(entry: ConfigEntry, found: dict[str, str]) -> bool:
+    """Ohne die Entität "Rolle" sagt niemand mehr, wenn es wieder Babyphone ist. Dann gilt es als eines."""
+    return "role" in found and entry.data.get(CONF_PARENT, False)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -103,11 +109,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
             module_url=hass.data[DOMAIN],
         )
 
+    told: str | None = None  # Rolle, die noch aufs Handy muss
+
     @callback
     def start_alarms(_hass: HomeAssistant) -> None:
+        nonlocal told
         entry.runtime_data.close_alarms()
         # Als Elternstation ist das eigene Mikrofon aus. Es gibt dann nichts zu melden, auch nicht, wenn sie aus ist.
-        parent = entry.data.get(CONF_PARENT, False)
+        parent = _is_parent(entry, found)
         silent = [p for p in entry.options[CONF_PHONES] if notify_service(hass, p) is None]
         if silent:
             devices = [dr.async_get(hass).async_get(p) for p in silent]
@@ -145,14 +154,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: BabyphoneEntry) -> bool:
             )
             for phone in entry.options[CONF_PHONES]
         ]
+        if told and entry.options.get(CONF_ACTIVE, True) and entry.options[CONF_FAULT]:
+            for alarm in entry.runtime_data.alarms:
+                alarm.tell_role(told)
+        told = None
 
     @callback
     def role_changed(_event: Event | None = None) -> None:
         state = hass.states.get(found["role"])
         if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
             return
-        if (parent := state.state == PARENT) != entry.data.get(CONF_PARENT, False):
-            hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_PARENT: parent})
+        nonlocal told
+        parent, watches = state.state == PARENT, state.state == BABY
+        before = entry.data.get(CONF_WATCHES, not entry.data.get(CONF_PARENT, False))
+        if watches != before:
+            told = state.state  # sonst hörte die Überwachung unbemerkt auf
+        if parent != entry.data.get(CONF_PARENT, False) or watches != entry.data.get(CONF_WATCHES):
+            hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_PARENT: parent, CONF_WATCHES: watches})
             if hass.is_running:  # sonst beginnen sie gleich von selbst
                 start_alarms(hass)
 
@@ -244,7 +262,7 @@ def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
                 "nearby": nearby(hass, entry.data[CONF_DEVICE]),
                 # Unter diesen Kennungen melden sich Displays, die Home Assistant kennt, mit ihrem Akku
                 "display": next((key for key, (device, _) in known.items() if device == entry.data[CONF_DEVICE]), None),
-                "parent": entry.data.get(CONF_PARENT, False),
+                "parent": _is_parent(entry, entities(hass, entry.data[CONF_DEVICE])),
                 "hosts": hosts,  # Namen nach Gerätename, den nennt die Elternstation
                 "displays": {key: name for key, (_, name) in known.items()},
                 "reports": {"noise": entry.options[CONF_NOISE], "fault": entry.options[CONF_FAULT]},

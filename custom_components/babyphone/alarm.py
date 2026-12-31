@@ -12,7 +12,7 @@ from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .battery import Batteries, parse
-from .const import DOMAIN, PANEL
+from .const import BABY, DOMAIN, PANEL, PARENT
 from .faults import NO_WIFI, TEXTS, Faults
 from .push import RETRY, send
 
@@ -83,6 +83,25 @@ class Alarm:
         for wanted, run in watches:
             if wanted:
                 self._stop.append(hass.async_create_background_task(run(), "babyphone alarm").cancel)
+
+    @callback
+    def tell_role(self, role: str) -> None:
+        """Das Display ist kein Babyphone mehr oder wieder eines."""
+        self._stop.append(self._hass.async_create_background_task(self._tell_role(role), "babyphone role").cancel)
+
+    async def _tell_role(self, role: str) -> None:
+        if role == BABY:
+            await send(self._hass, self._phone, None, "clear_notification", {"tag": self._button("ROLE")})
+            return
+        text = (
+            "Es ist jetzt Elternstation, sein Mikrofon ist aus."
+            if role == PARENT
+            else "Am Gerät ist keine Rolle gewählt. Wähle dort „Babyphone“."
+        )
+        for _ in range(FAULT_RETRIES):
+            if await self._notify("ROLE", f"Überwacht nicht mehr: {self._name()}", text):
+                return
+            await asyncio.sleep(RETRY)
 
     @callback
     def close(self) -> None:

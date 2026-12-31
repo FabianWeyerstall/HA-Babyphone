@@ -775,7 +775,7 @@ const GROUND = `
       <p>Mit WireGuard erreicht das Babyphone Home Assistant auch aus einem fremden WLAN, zum Beispiel bei den Großeltern.</p>
       <label class="row" data-role="wireguard"><span>WireGuard<small>Lass es unterwegs an, sonst verliert Home Assistant das Babyphone. Wieder einschalten geht dann nur in der Babyphone-App oder mit 5 Sekunden OK (BOOT) am Gerät.</small></span><input type="checkbox" class="switch" role="switch"></label>
       <div class="row line" data-role="tunnel"><span>Tunnel<small></small></span><strong class="value"></strong></div>
-      <label class="row" data-role="vpn_home"><span>In diesem WLAN aus<small></small></span><input type="checkbox" class="switch" role="switch"></label>
+      <label class="row" data-role="vpn_home"><span>Tunnel in diesem WLAN<small></small></span><input type="checkbox" class="switch" role="switch"></label>
       <details class="access line"><summary>Zugang eintragen</summary>
         <p class="note">Lege in deinem WireGuard-Server, zum Beispiel in UniFi, einen neuen Client nur für dieses Babyphone an und lade die Konfigurationsdatei herunter. Wähle sie hier aus oder füge ihren Text ein.</p>
         <form>
@@ -1267,6 +1267,11 @@ class BabyphoneView extends HTMLElement {
     return role ? role === "Elternstation" : Boolean(this._phone.parent);
   }
 
+  /** Ein Gerät mit Display, an dem noch niemand „Babyphone“ gewählt hat. Auch dann ist das Mikrofon aus. */
+  get _unset() {
+    return this._state("role")?.state === "Nicht gewählt";
+  }
+
   /** Name des Babyphones, dem es zuhört */
   get _baby() {
     const host = this._state("baby")?.state;
@@ -1290,7 +1295,7 @@ class BabyphoneView extends HTMLElement {
   }
 
   get _micFault() {
-    return this._state("mic_fault")?.state === "on";
+    return this._state("mic_fault")?.state === "on" || this._unset;
   }
 
   /** Überwachung ausgeschaltet */
@@ -1314,6 +1319,7 @@ class BabyphoneView extends HTMLElement {
       case "listening":
         return live === "Live" ? "Live aus dem Zimmer" : live;
       case "mic":
+        if (this._unset) return "Es überwacht noch nicht. Wähle am Gerät „Babyphone“ oder „Elternstation“.";
         return "Das Babyphone ist da, hört aber nichts. Zieh den Stecker und steck ihn wieder ein.";
       case "lost":
         if (this._hass.connected === false) return "Home Assistant ist gerade nicht erreichbar.";
@@ -1336,7 +1342,10 @@ class BabyphoneView extends HTMLElement {
   }
 
   _hint(mood) {
-    if (mood === "parent") return `Das eigene Mikrofon ist dabei aus. Von hier kommen weder Ton noch Mitteilungen.${this._baby ? ` Geräusche meldet „${this._baby}“.` : ""}`;
+    if (mood === "parent") {
+      const baby = this._others.some((view) => view._phone.name === this._baby && view.online && !view._off && view._phone.phones && view._phone.reports?.noise);
+      return `Das eigene Mikrofon ist dabei aus. Von hier kommen weder Ton noch Mitteilungen.${baby ? ` Geräusche meldet „${this._baby}“.` : ""}`;
+    }
     if (this._off) return `Home Assistant meldet sich nicht, wenn dein Kind weint.${this._micFault ? " Das Mikrofon liefert gerade keinen Ton." : ""}`;
     if (!this._phone.phones) return `Kein Handy ausgewählt.${this._full ? " Du bekommst keine Mitteilungen. Auswählen kannst du es unter Einstellungen > Geräte & Dienste > Babyphone." : ""}`;
     if (this._phone.silent) return this._phone.phones === 1 ? "Mitteilungen kommen auf dem Handy nicht an." : "Mitteilungen kommen nicht auf allen Handys an.";
@@ -1413,7 +1422,8 @@ class BabyphoneView extends HTMLElement {
   _renderBatteries() {
     const { display, displays = {} } = this._phone;
     const elsewhere = new Set(this._others.map((view) => view._phone.display));
-    const mine = display ? this._others.flatMap((view) => view._reported).find((battery) => battery.id === display) : undefined;
+    const parent = !this._phone.entities.role || this.parent; // ältere Firmware nennt ihre Rolle nicht
+    const mine = display && parent ? this._others.flatMap((view) => view._reported).find((battery) => battery.id === display) : undefined;
     const shown = [
       ...(mine ? [{ ...mine, name: "Akku" }] : []),
       ...this._reported
@@ -1652,7 +1662,7 @@ class BabyphoneView extends HTMLElement {
       return "Eingeschaltet.";
     }, ".vpn-note");
     on("vpn_home", "onchange", async (el) => {
-      const home = el.checked;
+      const home = !el.checked; // die Entität heißt andersherum "in diesem WLAN aus"
       await this._call("switch", home ? "turn_on" : "turn_off", { entity_id: id.vpn_home });
       return home ? "Gespeichert. Hier bleibt WireGuard aus, überall sonst geht es von selbst an." : "Gespeichert. WireGuard läuft jetzt auch hier.";
     }, ".vpn-note");
@@ -1758,10 +1768,10 @@ class BabyphoneView extends HTMLElement {
     });
     each("wireguard", (_row, value, el) => (el.checked = value === "on"));
     each("vpn_home", (row, value, el) => {
-      row.hidden = !this._phone.entities.vpn_home;
-      el.checked = value === "on";
+      row.hidden = !this._phone.entities.vpn_home || this._known("wireguard") !== "on";
+      el.checked = value === "off";
       const wifi = this._known("wifi");
-      row.querySelector("small").textContent = `Für dein Heimnetz.${wifi ? ` Gerade ist es in „${wifi}“.` : ""} Schalte es nur ein, wenn Home Assistant dort auch ohne Tunnel erreichbar ist.`;
+      row.querySelector("small").textContent = `${wifi ? `Gerade ist es in „${wifi}“. ` : ""}Schalte ihn aus, wenn das dein Heimnetz ist und Home Assistant hier auch ohne Tunnel erreichbar ist.`;
     });
     each("tunnel", (row, value) => {
       // Im Heimnetz ist der Tunnel mit Absicht aus

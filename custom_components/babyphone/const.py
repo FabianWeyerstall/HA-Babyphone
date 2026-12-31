@@ -10,7 +10,10 @@ CONF_FAULT = "fault"
 CONF_ACTIVE = "active"  # der Schalter Überwachung
 CONF_PARENT = "parent"  # zuletzt Elternstation, auch wenn das Gerät gerade weg ist
 
-PARENT = "Elternstation"  # Wert der Entität "Rolle"
+CONF_WATCHES = "watches"  # zuletzt Babyphone, das eigene Mikrofon war also an
+
+PARENT = "Elternstation"  # Werte der Entität "Rolle", dazu gibt es "Nicht gewählt"
+BABY = "Babyphone"
 
 # Namen der Entitäten aus firmware/packages. Darüber findet die Integration sie am ESPHome-Gerät.
 NAMES = {
