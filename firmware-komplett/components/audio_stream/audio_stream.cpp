@@ -141,22 +141,15 @@ void AudioStreamComponent::apply_gate_(std::span<const uint8_t> in, std::vector<
   const int16_t *src = reinterpret_cast<const int16_t *>(in.data());
   int16_t *dst = reinterpret_cast<int16_t *>(out.data());
 
-  double sum = 0;
-  for (size_t i = 0; i < n; i++)
-    sum += (double) src[i] * src[i];
-  double rms = n > 0 ? std::sqrt(sum / n) : 0.0;
-  float db = 20.0f * std::log10(std::max(rms, 1.0) / 32768.0);
-
+  // Hat eine Weile niemand zugehoert, sind die gemerkten Pegel veraltet
   const uint32_t now = millis();
+  if (now - this->gate_fed_at_ > 1000)
+    this->gate_.reset();
+  this->gate_fed_at_ = now;
   // Was laut genug für einen Alarm ist, darf nie stumm bleiben, auch wenn jemand die Alarmschwelle später senkt
   const float limit = std::min(this->gate_threshold_db_.load(), this->sound_threshold_db_.load() - this->level_offset_db_ - 3.0f);
-  if (db > limit) {
-    this->gate_loud_at_ = now;
-    this->gate_open_ = true;
-  } else if (now - this->gate_loud_at_ >= this->gate_hold_ms_) {
-    this->gate_open_ = false;
-  }
-  const float target = this->gate_open_ ? 1.0f : 0.0f;
+  const bool open = this->gate_.process(src, n, this->sample_rate_, limit, this->gate_hold_ms_, this->sound_active_.load());
+  const float target = open ? 1.0f : 0.0f;
 
   const float up = 1.0f / (this->sample_rate_ * 0.01f);    // 10 ms open
   const float down = 1.0f / (this->sample_rate_ * 0.4f);   // 400 ms dicht

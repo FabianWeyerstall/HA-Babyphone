@@ -16,6 +16,7 @@
 #include "esphome/core/hal.h"
 
 #include "adpcm.h"
+#include "noise_gate.h"
 #include "sound_detector.h"
 #include "test_sound.h"
 
@@ -169,8 +170,8 @@ class AudioStreamComponent : public Component {
   std::atomic<bool> gate_enabled_{false};
   std::atomic<float> gate_threshold_db_{-40.0f};
   uint32_t gate_hold_ms_{2500};
-  uint32_t gate_loud_at_{0};
-  bool gate_open_{false};
+  uint32_t gate_fed_at_{0};
+  NoiseGate gate_;
   float gate_gain_{1.0f};
   std::vector<uint8_t> gated_;
 
