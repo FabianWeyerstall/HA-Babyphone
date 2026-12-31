@@ -6,7 +6,7 @@ Mit dieser App wird dein iPhone zum Empfänger für das selbst gebaute Babyphone
 
 | Hauptseite | Mehrere Babyphones | Koppeln |
 | --- | --- | --- |
-| <img src="bilder-ios/hauptseite.png" alt="Hauptseite mit Bild: Alles ruhig, Akku der Elternstation 80 Prozent" width="240"> | <img src="bilder-ios/auswahl.png" alt="Liste Deine Babyphones mit Bild, Zustand und dem Knopf Babyphone hinzufügen" width="240"> | <img src="bilder-ios/koppeln-ok.png" alt="Hinweis: Drück am Babyphone auf OK" width="240"> |
+| <img src="bilder-ios/hauptseite.png" alt="Hauptseite mit Bild: Alles ruhig, Akku 76 Prozent, Knopf Live mithören" width="240"> | <img src="bilder-ios/auswahl.png" alt="Liste Deine Babyphones mit Bild, Zustand und dem Knopf Babyphone hinzufügen" width="240"> | <img src="bilder-ios/koppeln-ok.png" alt="Hinweis: Drück am Babyphone auf OK" width="240"> |
 
 > **Wichtig:** Das ist ein Bastelprojekt und kein geprüftes Babyphone. Probiere alles gründlich aus, bevor du dich darauf verlässt, und lass am Anfang ein gekauftes Babyphone mitlaufen.
 
@@ -77,6 +77,10 @@ Beim Koppeln lernen sich iPhone und Babyphone über Bluetooth kennen. Danach ist
 
 ## So benutzt du die App
 
+| Live mithören | Geräusch | Elternstation | iPhone auf lautlos |
+| --- | --- | --- | --- |
+| <img src="bilder-ios/live-mithoeren.png" alt="Du hörst mit, Lautstärke und Knopf Live mithören beenden" width="200"> | <img src="bilder-ios/geraeusch.png" alt="Geräusch, orange Seite, 79 dB" width="200"> | <img src="bilder-ios/elternstation.png" alt="Hinweis: Wohnzimmer ist gerade Elternstation und überwacht nicht" width="200"> | <img src="bilder-ios/hinweis-lautlos.png" alt="Hinweis: Dein iPhone steht auf lautlos, darunter Probealarm" width="200"> |
+
 - **Alles ruhig** heißt: Verbunden, und es ist leise. Bei einem Geräusch wird die Seite orange.
 - **Live mithören** spielt den Ton aus dem Zimmer ab. Die Überwachung läuft auch ohne.
 - **Mehrere Babyphones:** Tippe oben auf den Namen. Dort siehst du bei jedem, ob es verbunden ist, und schaltest die Überwachung ein oder aus. Live mithören geht immer nur bei einem.
@@ -84,6 +88,9 @@ Beim Koppeln lernen sich iPhone und Babyphone über Bluetooth kennen. Danach ist
 - **Elternstation:** Ist eines deiner Geräte mit Display gerade Elternstation, steht das groß auf der Seite. Sein Mikrofon ist dann aus, es überwacht also nicht. Soll es wieder überwachen, stell es am Gerät auf **Babyphone** um.
 - **Zu leise?** Steht dein iPhone auf lautlos oder ist es sehr leise, weist dich die App darauf hin. Das geht nur, solange sie offen ist und überwacht. Mit dem **Probealarm** hörst du, ob es laut genug ist.
 - **Einstellungen:** Oben steht die Liste deiner Babyphones. Tippe auf eines, um nur dieses einzustellen. Darunter steht, was für alle gilt: die Lautstärke und der Hinweis beim Einstecken.
+
+  <img src="bilder-ios/einstellungen.png" alt="Einstellungen: Liste der Babyphones, Babyphone hinzufügen, Lautstärke, Hinweis beim Einstecken" width="240">
+
 - **Wann soll es sich melden?** stellst du beim jeweiligen Babyphone ein, vom leisen Laut bis zum lauten Weinen. Mit dem Regler geht es bis 100 dB. Ab 90 dB warnt die App, denn dann meldet es sich fast nie.
 - **Überwachung beenden:** mit dem Ein/Aus-Zeichen unten rechts. Danach kommen keine Mitteilungen mehr.
 
@@ -120,7 +127,9 @@ Mit WireGuard erreicht das Babyphone dein Home Assistant auch aus einem fremden 
 
 Danach schaltest du WireGuard auf derselben Seite ein und aus.
 
-**Heimnetze:** Dort wählst du auch bis zu 6 WLANs, in denen WireGuard aus bleibt, zum Beispiel dein WLAN zu Hause. In allen anderen geht der Tunnel von selbst an.
+**Heimnetze:** Dort wählst du auch bis zu 6 WLANs, in denen WireGuard aus bleibt, zum Beispiel dein WLAN zu Hause. In allen anderen geht der Tunnel von selbst an. Im Heimnetz steht bei *Tunnel* dann **Pausiert im Heimnetz**.
+
+<img src="bilder-ios/heimnetze.png" alt="Von unterwegs: Tunnel pausiert im Heimnetz, Schalter für das WLAN Zuhause" width="240">
 
 ### Für die Nacht
 
