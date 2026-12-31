@@ -1,5 +1,7 @@
 # HA-Babyphone
 
+**Deutsch** · [English](README.en.md)
+
 Ein Babyphone zum Selberbauen für Home Assistant.
 
 Im Kinderzimmer steht ein kleines Board mit Mikrofon, kaum größer als eine Streichholzschachtel. Solange dein Kind schläft, siehst du auf dem Handy „Alles ruhig“. Wird es laut, bekommst du eine Mitteilung. Dann tippst du auf **Live mithören** und hörst selbst, ob es nur im Schlaf brabbelt oder dich braucht.
@@ -270,6 +272,7 @@ Benutzt du Home Assistant im hellen Design, ist der ruhige Bildschirm hell statt
 - **Wann soll es sich melden?** *Jeder Laut* meldet ab 50 dB, *Quengeln und Weinen* ab 60 dB, *Nur lautes Weinen* ab 70 dB. Mit dem Regler geht es genauer. Die Werte sind ungefähr, das Babyphone ist kein Messgerät.
 - **Überwachung:** Ausgeschaltet kommen keine Alarme und keine Warnungen, auch wenn das Babyphone ausgesteckt ist. Schließt du es wieder an, kommt nur eine kurze Info.
 - **Rauschen ausblenden** schaltet den Ton beim Live-Mithören stumm, solange es still ist. Bei Geräuschen hörst du es für ein paar Sekunden mit.
+
 **Karte fürs Dashboard:** Dashboard bearbeiten, *Karte hinzufügen*, **Babyphone** wählen. Ohne weitere Angabe zeigt die Karte dein erstes Babyphone.
 
 Hast du mehrere, lege für jedes eine eigene Karte an. Wechsle beim Bearbeiten der Karte zum **Code-Editor** und trage den Namen ein, genau so, wie er auf der Seite *Babyphone* steht. Die Anführungszeichen gehören dazu:
