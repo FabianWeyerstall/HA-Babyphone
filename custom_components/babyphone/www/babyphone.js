@@ -454,7 +454,7 @@ const LOOKS = {
   gone: { sky: "#3c4150", ink: "#fff", moon: "none", back: "#4a4f60", front: "#5b6172", button: C.butter, buttonInk: C.ink },
   lost: { sky: C.danger, ink: "#fff", moon: "none", back: C.dangerFar, front: C.dangerHill, button: "#fff", buttonInk: C.dangerHill },
 };
-const TITLES = { calm: "Alles ruhig", sound: "Geräusch erkannt", listening: "Du hörst mit", lost: "Keine Verbindung", mic: "Mikrofon ohne Ton", off: "Überwachung aus", gone: "Überwachung aus", parent: "Elternstation" };
+const TITLES = { calm: "Alles ruhig", sound: "Geräusch erkannt", listening: "Du hörst live mit", lost: "Keine Verbindung", mic: "Mikrofon ohne Ton", off: "Überwachung aus", gone: "Überwachung aus", parent: "Elternstation" };
 const LEVELS = { "Jeder Laut": 50, "Quengeln und Weinen": 60, "Nur lautes Weinen": 70 };
 const OWN = "Eigener Wert"; // ergibt sich aus dem Regler
 const TRAIL = 131; // so viele Sekunden zeigt der vordere Berg
@@ -716,7 +716,7 @@ const GROUND = `
         <button class="pill" data-role="test">Probealarm<small>testet die Meldung, im Zimmer bleibt es still</small></button>
       </div>
       <p class="note action" role="status"></p>
-      <label class="row line" data-role="gate"><span>Rauschen ausblenden<small>beim Mithören, solange es still ist</small></span><input type="checkbox" class="switch" role="switch"></label>
+      <label class="row line" data-role="gate"><span>Rauschen ausblenden<small>beim Live-Mithören, solange es still ist</small></span><input type="checkbox" class="switch" role="switch"></label>
     </section>
     <section class="station-section">
       <h2>Elternstation</h2>
@@ -1185,7 +1185,7 @@ class BabyphoneView extends HTMLElement {
       if (this._off) return "Das Babyphone tut jetzt so, als würde dein Kind weinen. Die Überwachung ist aus, deshalb schickt Home Assistant keine Mitteilung.";
       if (!this._phone.phones) return "Das Babyphone tut jetzt so, als würde dein Kind weinen. Es ist kein Handy ausgewählt, deshalb kommt keine Mitteilung.";
       if (!this._phone.reports.noise) return "Das Babyphone tut jetzt so, als würde dein Kind weinen. Mitteilungen bei Geräuschen sind ausgeschaltet, deshalb kommt keine.";
-      return `Das Babyphone tut jetzt so, als würde dein Kind weinen. Gleich kommt eine Mitteilung aufs Handy.${this._mine ? "" : " Zu hören ist das Weinen nur beim Mithören."}`;
+      return `Das Babyphone tut jetzt so, als würde dein Kind weinen. Gleich kommt eine Mitteilung aufs Handy.${this._mine ? "" : " Zu hören ist das Weinen nur beim Live-Mithören."}`;
     });
     on("wifi");
     on("tunnel");
@@ -1390,7 +1390,7 @@ class BabyphoneView extends HTMLElement {
     this._renderBatteries();
 
     const button = this.$(".listen");
-    set(".listen", !this._mine ? "Mithören" : player.status === "Zum Hören tippen" ? player.status : "Mithören beenden");
+    set(".listen", !this._mine ? "Live mithören" : player.status === "Zum Hören tippen" ? player.status : "Live mithören beenden");
     button.disabled = !this._mine && !this.online;
     button.hidden = mood === "parent" && !this._mine;
     const notify = this.$(".notify");
@@ -1462,8 +1462,8 @@ class BabyphoneView extends HTMLElement {
     this._views.forEach((view, i) => {
       const button = nav.children[i];
       const text = !online[i] ? "Nicht verbunden"
-        : moods[i] === "sound" ? (view._mine ? "Geräusch, du hörst mit" : "Geräusch erkannt")
-        : moods[i] === "parent" ? TITLES.parent : moods[i] === "listening" ? "Du hörst mit" : view._micFault ? TITLES.mic : "Verbunden";
+        : moods[i] === "sound" ? (view._mine ? "Geräusch, du hörst live mit" : "Geräusch erkannt")
+        : moods[i] === "parent" ? TITLES.parent : moods[i] === "listening" ? "Du hörst live mit" : view._micFault ? TITLES.mic : "Verbunden";
       show(button.querySelector("img"), view.pictureUrl);
       button.className = `${moods[i]} ${online[i] ? "online" : ""}`;
       button.onclick = () => this._choose(view);
@@ -2423,6 +2423,6 @@ if (!customElements.get("babyphone-view")) {
   (window.customCards ??= []).push({
     type: "babyphone-card",
     name: "Babyphone",
-    description: "Zeigt, ob es im Kinderzimmer laut ist, und lässt dich mithören.",
+    description: "Zeigt, ob es im Kinderzimmer laut ist, und lässt dich live mithören.",
   });
 }

@@ -133,7 +133,7 @@ class Audio:
             f"{url}&format=adpcm", timeout=timeout
         ) as response:
             if response.status == 503:
-                raise Problem("Alle Plätze zum Mithören sind belegt. Hört gerade die Babyphone-App oder ein Display mit?")
+                raise Problem("Alle Plätze zum Live-Mithören sind belegt. Hört gerade die Babyphone-App oder ein Display mit?")
             if response.status != 200:
                 raise Problem("Das Babyphone hat den Ton abgelehnt.")
             kind, size, seconds = await _format(response.content)
