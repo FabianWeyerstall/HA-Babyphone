@@ -78,11 +78,13 @@ Beim Koppeln lernen sich iPhone und Babyphone über Bluetooth kennen. Danach ist
 ## So benutzt du die App
 
 - **Alles ruhig** heißt: Verbunden, und es ist leise. Bei einem Geräusch wird die Seite orange.
-- **Mithören** spielt den Ton aus dem Zimmer ab.
-- **Mehrere Babyphones:** Tippe oben auf den Namen. Dort siehst du bei jedem, ob es verbunden ist, und schaltest die Überwachung ein oder aus. Mithören geht immer nur bei einem.
+- **Live mithören** spielt den Ton aus dem Zimmer ab. Die Überwachung läuft auch ohne.
+- **Mehrere Babyphones:** Tippe oben auf den Namen. Dort siehst du bei jedem, ob es verbunden ist, und schaltest die Überwachung ein oder aus. Live mithören geht immer nur bei einem.
 - **Akku:** Hat das Babyphone oder eine verbundene Elternstation einen Akku, siehst du den Stand auf der Hauptseite. Bei 20 % und bei 10 % kommt eine Mitteilung.
+- **Elternstation:** Ist eines deiner Geräte mit Display gerade Elternstation, steht das groß auf der Seite. Sein Mikrofon ist dann aus, es überwacht also nicht. Soll es wieder überwachen, stell es am Gerät auf **Babyphone** um.
+- **Zu leise?** Steht dein iPhone auf lautlos oder ist es sehr leise, weist dich die App darauf hin. Das geht nur, solange sie offen ist und überwacht. Mit dem **Probealarm** hörst du, ob es laut genug ist.
 - **Einstellungen:** Oben steht die Liste deiner Babyphones. Tippe auf eines, um nur dieses einzustellen. Darunter steht, was für alle gilt: die Lautstärke und der Hinweis beim Einstecken.
-- **Wann soll es sich melden?** stellst du beim jeweiligen Babyphone ein, vom leisen Laut bis zum lauten Weinen.
+- **Wann soll es sich melden?** stellst du beim jeweiligen Babyphone ein, vom leisen Laut bis zum lauten Weinen. Mit dem Regler geht es bis 100 dB. Ab 90 dB warnt die App, denn dann meldet es sich fast nie.
 - **Überwachung beenden:** mit dem Ein/Aus-Zeichen unten rechts. Danach kommen keine Mitteilungen mehr.
 
 ### Bild einstellen
@@ -206,7 +208,7 @@ Gut zu wissen:
 
 ## Stand der Tests
 
-Diese Anleitung gehört zu App 4.5.0. Sie läuft auf einem echten iPhone, aber noch nicht jede neue Funktion ist dort erprobt. Dazu gehören die Suche nach WLANs und die Heimnetze. Die Bilder zeigen erfundene Namen, einige stammen aus der Fassung davor.
+Diese Anleitung gehört zu App 4.6.1. Sie läuft auf einem echten iPhone, aber noch nicht jede neue Funktion ist dort erprobt. Dazu gehören der Hinweis bei lautlosem iPhone, die Suche nach WLANs und die Heimnetze. Die Bilder zeigen erfundene Namen, einige stammen aus der Fassung davor.
 
 ## Für Neugierige
 

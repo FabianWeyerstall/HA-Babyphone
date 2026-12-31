@@ -206,7 +206,7 @@ final class DeviceNotifier {
     }
 
     func sound(name: String, title: String, db: Double, date: Date) {
-        let c = content("Geräusch: \(title)", "\(Int(db.rounded())) dB um \(date.formatted(date: .omitted, time: .shortened)). Tippe zum Mithören.")
+        let c = content("Geräusch: \(title)", "\(Int(db.rounded())) dB um \(date.formatted(date: .omitted, time: .shortened)). Tippe, um live mitzuhören.")
         c.interruptionLevel = .active
         c.threadIdentifier = "sound"
         c.userInfo = ["listen": name, "device": name]
@@ -265,7 +265,8 @@ final class DeviceNotifier {
     private func offlineContent(_ title: String) -> UNMutableNotificationContent {
         content("Keine Verbindung: \(title)", offlineBluetooth
             ? "Über Bluetooth ist das Babyphone nicht zu erreichen. Geh näher heran oder öffne die App."
-            : "Das Babyphone ist nicht erreichbar. Prüfe Strom und WLAN.")
+            : "Das Babyphone ist nicht erreichbar. Prüfe Strom und WLAN"
+                + (Babyphone.hasDisplay(name) ? " und ob es auf „Babyphone“ steht. Als Elternstation überwacht es nicht." : "."))
     }
 
     /// Beim Öffnen der App, bei neuer Verbindung, bei „Überwachung pausiert“ und beim Beenden der Überwachung

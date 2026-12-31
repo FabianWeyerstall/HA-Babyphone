@@ -32,6 +32,19 @@ struct DevicesView: View {
                         ForEach(monitor.allWatches, id: \.name) { row($0, $0.status(at: context.date)) }
                     }
                 }
+                ForEach(monitor.stations.filter { $0.deviceName == nil }) { station in
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(station.battery.title).font(.app(18, bold: true))
+                            Text("Bei „\(station.babyTitle)“, \(station.battery.text)").font(.app(16))
+                        }
+                    } icon: {
+                        Image(systemName: station.battery.symbol)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 18)
+                    .accessibilityElement(children: .combine)
+                }
                 Button(action: addDevice) { Label("Babyphone hinzufügen", systemImage: "plus") }
                     .buttonStyle(BigButtonStyle(fill: .hill, ink: .white))
                     .padding(.top, 6)
@@ -49,6 +62,7 @@ struct DevicesView: View {
 
     private func row(_ watch: Watch, _ status: Watch.Status) -> some View {
         let isShown = watch.name == monitor.device?.name
+        let text = watch.isRunning ? status.text : monitor.station(watch.name).map { "\(status.text), \($0.battery.text)" } ?? status.text
         return HStack(spacing: 12) {
             Button {
                 monitor.select(watch.name)
@@ -68,7 +82,7 @@ struct DevicesView: View {
                             Text(watch.title).font(.app(20, bold: true))
                             if isShown { Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)) }
                         }
-                        Text(status.text).font(.app(16))
+                        Text(text).font(.app(16))
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
@@ -80,7 +94,7 @@ struct DevicesView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(isShown ? [.isButton, .isSelected] : .isButton)
             .accessibilityLabel(watch.title)
-            .accessibilityValue(status.text)
+            .accessibilityValue(text)
             .accessibilityHint("Zeigt dieses Babyphone.")
             Toggle("\(watch.title) überwachen", isOn: Binding(
                 get: { watch.isRunning },

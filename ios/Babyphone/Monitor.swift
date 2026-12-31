@@ -66,6 +66,8 @@ final class Monitor {
     /// Läuft gerade „Bluetooth-Reichweite testen“?
     private(set) var range: RangeTest?
     @ObservationIgnored private var activity = LiveActivityController()
+    /// Steht dieses iPhone auf lautlos oder sehr leise?
+    let ringer = RingerCheck()
     @ObservationIgnored private var heardAudio = false
     @ObservationIgnored private var lastVoice = Date()
     @ObservationIgnored private var cleaners: [String: RestoreCleaner] = [:]
@@ -145,7 +147,35 @@ final class Monitor {
     /// Bild und WireGuard gehen nur über WLAN
     var needsWifi: Bool { link != .connected || viaBluetooth }
     var portrait: UIImage? { watch?.portrait }
-    var batteries: [DeviceBattery] { watch?.batteries ?? [] }
+    /// Der Akku steht bei dem Gerät, in dem er steckt. Hat das Display hier keine eigene Seite, steht er in der
+    /// Geräteliste, und beim Babyphone erst, wenn er schwach ist oder fehlt.
+    var batteryNotes: [BatteryNote] {
+        guard let watch else { return [] }
+        let own = watch.batteries.filter { $0.id == "own" }.map { BatteryNote(id: "own", battery: $0, text: $0.text) }
+        let shown = stations.compactMap { station -> BatteryNote? in
+            let battery = station.battery
+            if station.deviceName == watch.name, watch.link != .connected { return BatteryNote(id: station.id, battery: battery, text: battery.text) }
+            guard station.deviceName == nil, station.babyName == watch.name, battery.isLow || battery.isMissing else { return nil }
+            return BatteryNote(id: station.id, battery: battery, text: "\(battery.title): \(battery.text)")
+        }
+        return own + shown
+    }
+    /// Alle Displays, die gerade Elternstation bei einem Babyphone dieser App sind
+    var stations: [ParentStation] {
+        allWatches.flatMap { watch in
+            watch.batteries.filter { $0.id != "own" }.map { battery in
+                ParentStation(battery: battery, babyName: watch.name, babyTitle: watch.title,
+                              deviceName: devices.first { battery.belongs(to: $0.name) }?.name)
+            }
+        }
+    }
+    /// Ist dieses Gerät gerade Elternstation? Sicher ist das nicht: Das andere Babyphone vergisst sie erst nach 30 Minuten.
+    /// Darum darf es nur erklären, warum keine Verbindung besteht, und nie eine Warnung unterdrücken.
+    func station(_ name: String) -> ParentStation? {
+        guard watches[name]?.link != .connected else { return nil }
+        return stations.first { $0.deviceName == name }
+    }
+    var shownStation: ParentStation? { device.flatMap { station($0.name) } }
     var wifiHint: String? { watch?.wifiHint }
     var wifiIsOutage: Bool { watch?.wifiIsOutage ?? false }
     var trail: [Double] { watch?.trail ?? [] }
@@ -502,7 +532,7 @@ final class Monitor {
         }
     }
 
-    private static let waitingToListen = "Das Babyphone ist nicht erreichbar. Das Mithören beginnt, sobald die Verbindung steht."
+    private static let waitingToListen = "Das Babyphone ist nicht erreichbar. Das Live-Mithören beginnt, sobald die Verbindung steht."
 
     /// Nach dem Tippen auf eine Mitteilung oder die Live-Aktivität. Bei einem Geräusch wird dort gleich mitgehört.
     func opened(_ name: String?, listen: Bool) {

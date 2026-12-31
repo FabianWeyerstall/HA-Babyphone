@@ -2,7 +2,7 @@
 
 Ein Babyphone zum Selberbauen für Home Assistant. Ein kleines Board mit Mikrofon steht beim Kind. Du hörst in Home Assistant mit, bekommst Alarme aufs Handy und stellst alles auf einer Seite ein. Der Ton bleibt in deinem Netz und läuft über keinen fremden Dienst.
 
-<img src="bilder/ha-handy.png" alt="Vier Handy-Ansichten: Alles ruhig, Du hörst mit, Geräusch erkannt, Keine Verbindung">
+<img src="bilder/ha-handy.png" alt="Vier Handy-Ansichten: Alles ruhig, Du hörst live mit, Geräusch erkannt, Keine Verbindung">
 
 **Du brauchst kein Vorwissen.** Die Anleitung führt dich in fünf Schritten vom Einkauf bis zum ersten Alarm:
 
@@ -19,7 +19,7 @@ Danach: [So bedienst du es](#so-bedienst-du-es) · [Bild einstellen](#bild-einst
 
 ## Das kann es
 
-- **Mithören** im Browser oder in der Home-Assistant-App
+- **Live mithören** im Browser oder in der Home-Assistant-App
 - **Alarm aufs Handy** bei einem Geräusch, dann jede Minute, solange es laut bleibt. „Verstanden“ beendet die Wiederholung. Mehrere Handys sind möglich.
 - **Warnung**, wenn das Babyphone nicht erreichbar ist oder das Mikrofon keinen Ton liefert
 - **Schalter „Überwachung“**, wenn du gerade keine Alarme brauchst
@@ -230,7 +230,7 @@ In der Seitenleiste steht jetzt **Babyphone**.
 ## 5. Testen
 
 1. Öffne die Seite **Babyphone**. Dort muss **Verbunden** stehen.
-2. Tippe auf **Mithören** und sprich ins Mikrofon. Der Ton kommt etwa 2 Sekunden später. Läuft er eine Weile ohne Aussetzer, wird der Abstand kleiner.
+2. Tippe auf **Live mithören** und sprich ins Mikrofon. Der Ton kommt etwa 2 Sekunden später. Läuft er eine Weile ohne Aussetzer, wird der Abstand kleiner.
 3. Tippe auf **Probealarm**. Das Babyphone tut so, als würde dein Kind weinen, im Zimmer bleibt es still. Auf dem Handy muss eine Mitteilung erscheinen.
 4. Stell das Babyphone an seinen Platz und tippe auf **An das Zimmer anpassen**. Sei dabei 10 Sekunden leise.
 5. Zieh einmal den Stecker. Nach etwa 40 Sekunden muss eine Warnung kommen.
@@ -259,7 +259,7 @@ Benutzt du Home Assistant im hellen Design, ist der ruhige Bildschirm hell statt
 
 - **Wann soll es sich melden?** *Jeder Laut* meldet ab 50 dB, *Quengeln und Weinen* ab 60 dB, *Nur lautes Weinen* ab 70 dB. Mit dem Regler geht es genauer. Die Werte sind ungefähr, das Babyphone ist kein Messgerät.
 - **Überwachung:** Ausgeschaltet kommen keine Alarme und keine Warnungen, auch wenn das Babyphone ausgesteckt ist. Schließt du es wieder an, kommt nur eine kurze Info.
-- **Rauschen ausblenden** schaltet den Ton beim Mithören stumm, solange es still ist.
+- **Rauschen ausblenden** schaltet den Ton beim Live-Mithören stumm, solange es still ist.
 **Karte fürs Dashboard:** Dashboard bearbeiten, *Karte hinzufügen*, **Babyphone** wählen. Bei mehreren Babyphones gibst du mit `name:` an, welches gemeint ist.
 
 <img src="bilder/ha-karte.png" alt="Zwei Babyphone-Karten mit Bild auf einem Dashboard" width="700">
@@ -334,6 +334,16 @@ Verbinde das Babyphone per USB-Kabel und öffne [web.esphome.io](https://web.esp
 
 Du brauchst einen 3D-Drucker oder jemanden, der einen hat. Für jedes Board gibt es eine Datei mit Unterteil und Deckel, fertig angeordnet.
 
+So sieht es fertig gedruckt aus, hier für den S3 Super Mini:
+
+| Geschlossen | Offen, mit Board und Mikrofon |
+| :---: | :---: |
+| <img src="bilder/foto-s3-zu.jpg" alt="Foto: gedrucktes Gehäuse, Deckel mit Schalllöchern und den Tasten RST und OK, vorn die USB-Buchse" width="380"> | <img src="bilder/foto-s3-offen.jpg" alt="Foto: offenes Gehäuse, unten das Board mit USB-Buchse, oben das runde Mikrofon, verbunden mit sechs Kabeln" width="380"> |
+
+Die Taste **OK** auf dem Deckel drückt auf **BOOT** am Board, **RST** startet das Babyphone neu.
+
+**Die Druckdateien:**
+
 | ESP32-S3 Super Mini | ESP32-S3-DevKitC-1 |
 | :---: | :---: |
 | <img src="bilder/gehaeuse-s3.png" alt="Gehäuse für den S3 Super Mini, geschlossen" width="400"> | <img src="bilder/gehaeuse-devkit.png" alt="Gehäuse für das DevKit, geschlossen" width="400"> |
@@ -352,7 +362,7 @@ Du brauchst einen 3D-Drucker oder jemanden, der einen hat. Für jedes Board gibt
 
 In den 3MF-Dateien sind diese Werte hinterlegt. Nicht jedes Druckprogramm übernimmt sie, sieh kurz nach. Der Deckel wird mit der Außenseite nach unten gedruckt.
 
-Leg das Board mit der USB-Buchse zur Öffnung ins Unterteil und das Mikrofon unter die Schalllöcher. Der Deckel rastet ein. DevKits verschiedener Hersteller sind unterschiedlich groß, miss deins vor dem Drucken nach.
+Leg das Board mit der USB-Buchse zur Öffnung ins Unterteil und das Mikrofon unter die Schalllöcher. Achte darauf, dass kein Kabel unter den Tasten liegt. Der Deckel rastet ein. DevKits verschiedener Hersteller sind unterschiedlich groß, miss deins vor dem Drucken nach.
 
 ## Displays als Elternstation (Vorschau)
 
@@ -361,13 +371,28 @@ Leg das Board mit der USB-Buchse zur Öffnung ins Unterteil und das Mikrofon unt
 
 Ein kleines Gerät mit Display liegt bei dir und zeigt, ob alles ruhig ist. Es verbindet sich direkt mit dem Babyphone, über WLAN oder Bluetooth, auch ohne Handy und ohne Home Assistant.
 
-**Rundes AMOLED-Display** (Waveshare ESP32-S3-Touch-AMOLED-1.75C): mit Touch und Lautsprecher, zum Mithören. Es gibt eine Version mit Akku. Das Bild deines Babyphones wird hier zum Hintergrund.
+**Rundes AMOLED-Display** (Waveshare ESP32-S3-Touch-AMOLED-1.75C): mit Touch und Lautsprecher, zum Live-Mithören. Es gibt eine Version mit Akku. Das Bild deines Babyphones wird hier zum Hintergrund.
 
 <img src="bilder/display-rund.png" alt="Rundes Display: Alles ruhig, Alles ruhig mit Fuchs als Hintergrund, Geräusch 78 dB, Du hörst mit">
 
-**LilyGO T-Display S3:** mit zwei Tasten, ohne Lautsprecher. Es zeigt Geräusche an, mithören kannst du damit nicht. Mit einem kleinen Summer am Anschluss GPIO2 soll es auch piepen. Mit Akku schaltest du es aus, indem du die obere Taste 3 Sekunden hältst. Zum Einschalten hältst du sie 2 Sekunden.
+**LilyGO T-Display S3:** mit zwei Tasten, ohne Lautsprecher. Es zeigt Geräusche an, live mithören kannst du damit nicht. Mit einem kleinen Summer an GPIO2 und GND piept es auch. Mit Akku schaltest du es aus, indem du die obere Taste 3 Sekunden hältst. Zum Einschalten hältst du sie 2 Sekunden.
 
-<img src="bilder/display-t3.png" alt="T-Display S3: Auswahl Babyphone oder Elternstation, Alles ruhig, Geräusch 78 dB, als Babyphone mit verbundenem Gerät">
+<img src="bilder/display-t3.png" alt="T-Display S3: Auswahl Babyphone oder Elternstation, Alles ruhig, Startseite nach einem Geräusch um 21:46 Uhr">
+
+Auf der Startseite steht oben der Empfang des Displays. Darunter steht der Empfang des Babyphones und daneben, wann das letzte Geräusch war. Gab es noch keins, steht dort „Baby“. So siehst du gleich, ob das Babyphone an seinem Platz genug WLAN hat.
+
+<img src="bilder/display-t3-mehr.png" alt="T-Display S3: Geräusch 78 dB, Empfindlichkeit von 50 bis 100 dB, als Babyphone mit verbundenem Gerät">
+
+**Gehäuse fürs T-Display S3:** Darin haben Mikrofon, Summer und Akku Platz. So sieht es von hinten aus, ohne Deckel:
+
+| Mit Mikrofon und Summer | Mit Akku |
+| :---: | :---: |
+| <img src="bilder/foto-t3-offen.jpg" alt="Foto: Gehäuse des T-Display S3 von hinten, oben links das Mikrofon, oben rechts der Summer, darunter die Platine" width="380"> | <img src="bilder/foto-t3-akku.jpg" alt="Foto: dasselbe Gehäuse mit eingelegtem Akku, 3000 mAh und 3,7 V" width="380"> |
+
+Die Druckdatei dafür liegt noch nicht in diesem Repository.
+
+> [!WARNING]
+> Der Akku liegt direkt über der Platine. Isoliere alle Lötstellen, auch die Beinchen des Summers, zum Beispiel mit Schrumpfschlauch. Leg eine isolierende Schicht zwischen Platine und Akku, und klemm ihn nicht ein. Prüf vor dem Anstecken Plus und Minus, denn die Stecker sind nicht einheitlich belegt.
 
 Beide Displays lassen sich auch selbst als Babyphone beim Kind benutzen, nicht nur als Elternstation. Home Assistant zeigt ab Version 0.11.1 der Integration an, was ein Display gerade ist. Wird aus einem überwachenden Display eine Elternstation, bekommst du die Mitteilung **Überwacht nicht mehr**.
 
@@ -375,7 +400,9 @@ Beide Displays lassen sich auch selbst als Babyphone beim Kind benutzen, nicht n
 
 | Symbol | Bedeutung |
 | :---: | --- |
-| <img src="bilder/symbole/wlan-gruen.svg" alt="WLAN grün" height="32"> | Mit dem WLAN verbunden |
+| <img src="bilder/symbole/wlan-gruen.svg" alt="WLAN, alle drei Teile grün" height="32"> | WLAN verbunden, guter Empfang |
+| <img src="bilder/symbole/wlan-mittel.svg" alt="WLAN, zwei Teile grün" height="32"> | WLAN verbunden, mittlerer Empfang |
+| <img src="bilder/symbole/wlan-schwach.svg" alt="WLAN, nur der Punkt grün" height="32"> | WLAN verbunden, schwacher Empfang. Stell das Gerät näher an den Router. |
 | <img src="bilder/symbole/wlan-weg.svg" alt="WLAN rot durchgestrichen" height="32"> | Kein WLAN |
 | <img src="bilder/symbole/bluetooth-gruen.svg" alt="Bluetooth grün" height="32"> | Ein Gerät ist über Bluetooth verbunden |
 | <img src="bilder/symbole/bluetooth-grau.svg" alt="Bluetooth grau" height="32"> | Bluetooth ist an, aber nichts ist verbunden |
@@ -402,7 +429,7 @@ Fehlt ein Symbol ganz, ist die Funktion ausgeschaltet oder nicht vorhanden.
 > [!NOTE]
 > **Das kannst du noch nicht nachbauen.** Home Assistant ist ab Version 0.10.0 der Integration vorbereitet, die passende Firmware liegt aber noch nicht in diesem Repository. Ohne sie siehst du den Bereich „Von unterwegs“ nicht.
 
-Steht das Babyphone bei den Großeltern oder im Urlaub, ist es in einem fremden WLAN. WireGuard baut von dort einen verschlüsselten Tunnel zu dir nach Hause. Alarme und Mithören laufen dann über dein Home Assistant, als stünde es im Kinderzimmer.
+Steht das Babyphone bei den Großeltern oder im Urlaub, ist es in einem fremden WLAN. WireGuard baut von dort einen verschlüsselten Tunnel zu dir nach Hause. Alarme und Live-Mithören laufen dann über dein Home Assistant, als stünde es im Kinderzimmer.
 
 **Das brauchst du:** einen WireGuard-Server zu Hause, zum Beispiel in deinem Router (UniFi kann das), und Home Assistant ab Version 2026.10.
 
@@ -449,7 +476,7 @@ Kommst du nicht weiter, [schreib ein Issue](https://github.com/FabianWeyerstall/
 - Kommt eine Mitteilung nicht durch, versucht Babyphone es weiter und zeigt unter „Reparaturen“ einen Hinweis.
 - Hat das Babyphone Strom, aber kein WLAN, zeigt die Seite auch das an. Dafür braucht Home Assistant Bluetooth in der Nähe.
 - Das Babyphone öffnet den Ton nur, während jemand zuhört, und schließt ihn spätestens 90 Sekunden danach. Vom Babyphone bis zu Home Assistant ist er nicht verschlüsselt, der Schlüssel dafür schon.
-- Mithören geht nur bei geöffneter Seite, unterwegs nur mit Zugriff auf dein Home Assistant, zum Beispiel über VPN. Steht das Babyphone selbst woanders, hilft später [WireGuard](#von-unterwegs-mit-wireguard-vorschau).
+- Live mithören geht nur bei geöffneter Seite, unterwegs nur mit Zugriff auf dein Home Assistant, zum Beispiel über VPN. Steht das Babyphone selbst woanders, hilft später [WireGuard](#von-unterwegs-mit-wireguard-vorschau).
 
 ## Stand der Tests
 
@@ -457,15 +484,17 @@ Kommst du nicht weiter, [schreib ein Issue](https://github.com/FabianWeyerstall/
 | --- | --- |
 | ESP32-S3 Super Mini mit Home Assistant | läuft auf echten Geräten |
 | WLAN per Bluetooth eintragen, mit OK-Taste | am S3 Super Mini erprobt |
-| Mikrofon INMP441 | am S3 Super Mini erprobt, Mithören in Home Assistant klingt sauber |
+| Mikrofon INMP441 | am S3 Super Mini erprobt, der Ton in Home Assistant klingt sauber |
 | ESP32-S3-DevKitC-1 N16R8 | Vorlage geprüft, noch auf keinem Gerät gelaufen |
 | Tablet als Elternstation | nur im Browser am Computer erprobt, noch nicht am Tablet |
 | Bild je Babyphone | nur in einer Testumgebung erprobt |
 | WireGuard | in einem fremden WLAN am S3 Super Mini erprobt, Firmware noch nicht veröffentlicht |
 | Akkustand in Home Assistant | nur in einer Testumgebung erprobt, Firmware noch nicht veröffentlicht |
-| Displays | in Arbeit, noch nicht veröffentlicht |
+| T-Display S3 als Elternstation | läuft auf einem echten Gerät, auch mit Summer. Akkubetrieb und Ausschalten sind noch nicht erprobt, Firmware noch nicht veröffentlicht |
+| Rundes AMOLED-Display | die neueste Fassung ist nur am Computer erprobt, noch nicht veröffentlicht |
+| Gehäuse | für S3 Super Mini und T-Display S3 gedruckt und zusammengebaut, für das DevKit noch nicht |
 
-Die Bilder von Home Assistant und ESPHome stammen aus einer Testumgebung mit erfundenen Namen und Werten. Gehäuse und Displays sind am Computer erzeugt.
+Die Bilder von Home Assistant und ESPHome stammen aus einer Testumgebung mit erfundenen Namen und Werten. Die Bilder der Displays und der Druckdateien sind am Computer erzeugt, die Fotos zeigen echte Geräte.
 
 ## iPhone-App
 

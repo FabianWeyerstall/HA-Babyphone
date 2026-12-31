@@ -45,7 +45,7 @@ struct SettingsView: View {
                             .accessibilityValue("\(Int(monitor.volume / 30 * 100)) Prozent")
                     }
                 } header: {
-                    settingsHead("Mithören")
+                    settingsHead("Live mithören")
                 } footer: {
                     settingsFoot("Gilt für alle Babyphones auf diesem iPhone.")
                 }
@@ -124,7 +124,9 @@ private struct DeviceSettingsView: View {
             } header: {
                 settingsHead("Meldungen")
             } footer: {
-                if monitor.link == .off { settingsFoot("Die Überwachung ist aus. Starte sie auf der Hauptseite, dann kannst du hier alles einstellen.") }
+                if let station = monitor.shownStation {
+                    settingsFoot("Das Gerät ist gerade Elternstation. Es gelten die Einstellungen von „\(station.babyTitle)“.")
+                } else if monitor.link == .off { settingsFoot("Die Überwachung ist aus. Starte sie auf der Hauptseite, dann kannst du hier alles einstellen.") }
             }
 
             if let bluetooth = monitor.device?.bluetooth {
@@ -147,7 +149,7 @@ private struct DeviceSettingsView: View {
                 ))
                 .disabled(monitor.link != .connected)
             } header: {
-                settingsHead("Mithören")
+                settingsHead("Live mithören")
             } footer: {
                 settingsFoot("„Rauschen ausblenden“ schaltet den Ton stumm, solange es im Zimmer leise ist. Hörst du trotzdem Rauschen, tippe oben unter „Wann soll es sich melden?“ auf „An das Zimmer anpassen“.")
             }
@@ -239,12 +241,17 @@ struct SensitivityView: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("Genauer: ab \(Int(slider)) dB").font(.app(18, bold: true)).accessibilityHidden(true)
-                Slider(value: $slider, in: 35...85, step: 1) { Text("Melden ab") } onEditingChanged: { editing in
+                Slider(value: $slider, in: 35...100, step: 1) { Text("Melden ab") } onEditingChanged: { editing in
                     if !editing { monitor.setThreshold(slider) }
                 }
                 .tint(.butter)
                 .accessibilityValue("\(Int(slider)) Dezibel")
                 .frame(minHeight: 44)
+                if slider >= 90 {
+                    Label("Damit meldet es fast nie. Selbst lautes Weinen kann darunter bleiben.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.app(17, bold: true))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text("Gerade ist es \(Int(monitor.level.rounded())) dB laut. Die Werte sind ungefähr: Flüstern hat etwa 30 Dezibel (dB), Reden 60. Die Einstellung gilt für alle iPhones, die dieses Babyphone nutzen.")
                     .font(.app(16))
             }

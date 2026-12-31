@@ -10,6 +10,8 @@ struct Babyphone: Codable, Identifiable, Equatable {
     /// Ist die dauerhafte Bluetooth-Verbindung im Babyphone eingeschaltet? nil: Seine Firmware kennt sie nicht.
     var bluetooth: Bool?
     var id: String { name }
+    /// Kann auch Elternstation sein
+    static func hasDisplay(_ name: String) -> Bool { name.hasPrefix("tdisplay-") || name.hasPrefix("babydisplay-") }
 }
 
 /// Eine Zeile aus GET /events
@@ -61,6 +63,12 @@ struct DeviceBattery: Decodable, Equatable, Identifiable {
         id == "own" ? "Babyphone" : kind == "quer" ? "Elternstation (T-Display)" : "Elternstation (rundes Display)"
     }
 
+    /// Eine Elternstation nennt als `id` die letzten acht Stellen ihrer Adresse, ihr Gerätename endet auf die letzten sechs
+    func belongs(to name: String) -> Bool {
+        guard id != "own", let end = name.split(separator: "-").last, end.count == 6 else { return false }
+        return id.hasSuffix(end.lowercased())
+    }
+
     var text: String {
         if isMissing { return "Akku fehlt oder ist defekt" }
         let percent = pct < 0 ? "" : "\(pct) %"
@@ -87,6 +95,24 @@ struct DeviceBattery: Decodable, Equatable, Identifiable {
         guard pw == "battery", pct >= 0 else { return old }
         return max(old, pct <= Self.empty ? 2 : pct <= Self.low ? 1 : 0)
     }
+}
+
+/// Ein Display, das gerade Elternstation ist. Es erzählt seinen Akku dem Babyphone, von dort kennt ihn die App.
+struct ParentStation: Identifiable {
+    let battery: DeviceBattery
+    /// Bei welchem Babyphone es zuhört
+    let babyName: String
+    let babyTitle: String
+    /// So heißt es in der App, falls es dort auch gekoppelt ist
+    let deviceName: String?
+    var id: String { "\(babyName) \(battery.id)" }
+}
+
+/// Eine Akkuzeile auf der Hauptseite
+struct BatteryNote: Identifiable {
+    let id: String
+    let battery: DeviceBattery
+    let text: String
 }
 
 /// Das Feld `wifi` aus der Pegelzeile

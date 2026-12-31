@@ -211,6 +211,7 @@ final class Watch {
 
     /// Eine Zeile für die Auswahl, immer mit Worten und nie nur als Farbe
     func status(at now: Date) -> Status {
+        if !isRunning, let station = app.station(name) { return Status(kind: .off, text: "Elternstation von „\(station.babyTitle)“") }
         if isRunning, isPaused { return Status(kind: .paused, text: "Überwachung pausiert") }
         switch link {
         case .off: return Status(kind: .off, text: app.isSeen(name, at: now) ? "Überwachung aus, eingeschaltet" : "Überwachung aus")

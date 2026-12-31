@@ -30,7 +30,7 @@ struct WatchActivity: Widget {
                         Text(context.state.title).font(.app(15)).foregroundStyle(Color.muted)
                     }
                 }
-                DynamicIslandExpandedRegion(.bottom) { Text(context.state.name == nil ? "Tippen zum Öffnen" : "Tippen und mithören").font(.app(15)) }
+                DynamicIslandExpandedRegion(.bottom) { Text(context.state.name == nil ? "Tippen zum Öffnen" : "Tippen und live mithören").font(.app(15)) }
             } compactLeading: {
                 Moon().fill(look.accent).frame(width: 18, height: 18).accessibilityLabel(look.title)
             } compactTrailing: {
@@ -56,9 +56,9 @@ private struct Look {
         case .sound: (title, short, sky, hill, ink, accent) = ("Geräusch", state.db.map { "\(Int($0.rounded())) dB" } ?? "Laut", .alarm, .ink, .ink, .alarm)
         case .lost: (title, short, sky, hill, ink, accent) = ("Keine Verbindung", "Weg", .danger, Color(rgb: 0x8A121B), .white, .white)
         case .mic: (title, short, sky, hill, ink, accent) = ("Mikrofon ohne Ton", "Stumm", .danger, Color(rgb: 0x8A121B), .white, .white)
-        case .listeningNoMic: (title, short, sky, hill, ink, accent) = ("Du hörst mit", "Stumm", .danger, Color(rgb: 0x8A121B), .white, .white)
+        case .listeningNoMic: (title, short, sky, hill, ink, accent) = ("Du hörst live mit", "Stumm", .danger, Color(rgb: 0x8A121B), .white, .white)
         case .searching: (title, short, sky, hill, ink, accent) = ("Verbinde …", "…", .night, .hill, .white, .butter)
-        case .listening: (title, short, sky, hill, ink, accent) = ("Du hörst mit", "Ton", .hill, .night, .white, .butter)
+        case .listening: (title, short, sky, hill, ink, accent) = ("Du hörst live mit", "Ton", .hill, .night, .white, .butter)
         default: (title, short, sky, hill, ink, accent) = (state.count.map { "\($0) Babyphones ruhig" } ?? "Alles ruhig", "Ruhig", .night, .hill, .white, .butter)
         }
     }
@@ -75,7 +75,7 @@ private struct LockScreenCard: View {
                 Text(look.title).font(.app(24, bold: true))
                 Text(line).font(.app(16))
                 Spacer(minLength: 10)
-                Text(isStale || state.mood == .paused ? "Tippen, damit es weitergeht" : state.name == nil ? "Tippen zum Öffnen" : "Tippen und mithören").font(.app(16, bold: true))
+                Text(isStale || state.mood == .paused ? "Tippen, damit es weitergeht" : state.name == nil ? "Tippen zum Öffnen" : "Tippen und live mithören").font(.app(16, bold: true))
             }
             Spacer()
             Moon().fill(look.accent == .alarm ? Color.butter : look.accent).frame(width: 40, height: 40).accessibilityHidden(true)
