@@ -2424,5 +2424,6 @@ if (!customElements.get("babyphone-view")) {
     type: "babyphone-card",
     name: "Babyphone",
     description: "Zeigt, ob es im Kinderzimmer laut ist, und lässt dich live mithören.",
+    preview: true,
   });
 }
