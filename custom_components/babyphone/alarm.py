@@ -322,7 +322,7 @@ class Alarm:
             data["actions"] = [{"action": button, "title": "Verstanden"}]
         if listen:
             data["ttl"] = 3600 * 1000  # älter hilft ein Geräusch nicht mehr
-            data["actions"].insert(0, {"action": "URI", "title": "Mithören", "uri": page})
+            data["actions"].insert(0, {"action": "URI", "title": "Live mithören", "uri": page})
         if kind == "FAULT" and not quiet:
             data["actions"].append({"action": self._button("OFF"), "title": "Überwachung ausschalten"})
         latest = self._latest[kind] = object()
