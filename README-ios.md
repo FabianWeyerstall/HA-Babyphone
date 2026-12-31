@@ -1,5 +1,7 @@
 # Babyphone-App fürs iPhone
 
+**Deutsch** · [English](README-ios.en.md)
+
 [Zurück zur Hauptseite](README.md)
 
 Mit dieser App wird dein iPhone zum Empfänger für das selbst gebaute Babyphone. Du siehst, ob es im Kinderzimmer ruhig ist, hörst mit und bekommst eine Mitteilung bei einem Geräusch. Home Assistant brauchst du dafür nicht, und es läuft nichts über das Internet.
